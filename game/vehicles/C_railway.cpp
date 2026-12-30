@@ -2203,22 +2203,20 @@ void C_railway::GameInit()
         ((I3D_bsphere &)colls[0].bsphere).radius = mx * volume.bsphere.radius;
         ((I3D_bsphere &)colls[0].bsphere).pos = volume.bsphere.pos * frame->GetMatrix();
         colls[0].matrix = (S_matrix *)&frame->GetMatrix();
-        inv_matrices[0] = *colls[0].matrix;
-        inv_matrices[0].Invert();
+        const S_matrix &matrix = *colls[0].matrix;
+        S_matrix &inverse = inv_matrices[0];
+        inverse = matrix;
+        inverse.Invert();
     }
     else
     {
         // The dummy's matrix without its scale, which goes into the box
         coll_matrix = coll_frame->GetMatrix();
-        S_vector scale;
-        I3D_frame *dummy = coll_frame;
-        scale = dummy->GetWorldScale();
-        coll_matrix(0) /= scale.x;
-        coll_matrix(1) /= dummy->GetWorldScale().y;
+        coll_matrix(0) /= coll_frame->GetWorldScale().x;
+        coll_matrix(1) /= coll_frame->GetWorldScale().y;
         coll_matrix(2) /= coll_frame->GetWorldScale().z;
         inv_matrices[0] = coll_matrix;
-        S_matrix &inverse = inv_matrices[0];
-        inverse.Invert();
+        inv_matrices[0].Invert();
         I3D_bbox box = ((I3D_dummy *)coll_frame)->bbox;
         const S_vector ext_scale = coll_frame->GetWorldScale();
         S_vector ext;
