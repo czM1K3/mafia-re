@@ -613,7 +613,7 @@ static inline float BoxDotXYZ(const S_vector &a, const S_vector &b)
 
 // The corner check has its own point after the face and edge tests. In the VC6 build it
 // shares the displacement slot. All six coordinate combinations use the vector constructor.
-static __forceinline bool TestBoxCorner(const S_vector &min, const S_vector &max, tCSphereParam &p, uint vertex)
+static __forceinline bool TestBoxCorner(const S_vector &min, const S_vector &max, tCSphereParam &p, const uint &vertex)
 {
     S_vector corner;
     switch (vertex) {
