@@ -2276,8 +2276,9 @@ void C_railway::GameInit()
     center_z = (bvol.bbox.max.z - bvol.bbox.min.z) * .5 + bvol.bbox.min.z;
     // At 0x48b80a the PC adds Z and Y before X, then squares the mean before multiplying by mass.
     const float size_x = bvol.bbox.max.x - bvol.bbox.min.x;
+    const float size_y = bvol.bbox.max.y - bvol.bbox.min.y;
     const float size_z = bvol.bbox.max.z - bvol.bbox.min.z;
-    inv_inertia = size_z + (bvol.bbox.max.y - bvol.bbox.min.y);
+    inv_inertia = size_z + size_y;
     inv_inertia += size_x;
     inv_inertia = inv_inertia / 3.0f;
     inv_inertia = 1.0f / (vehicle_mass * (inv_inertia * inv_inertia) / 4.0f);
@@ -2300,8 +2301,8 @@ void C_railway::GameInit()
             S_vector lp;
             lp.x = (bvol.bbox.min.x + bvol.bbox.max.x) * .5f;
             lp.y = (bvol.bbox.min.y + bvol.bbox.max.y) * .5f;
-            const float max_z = bvol.bbox.max.z;
-            lp.z = (bvol.bbox.min.z + max_z) * .5f;
+            lp.z = bvol.bbox.max.z;
+            lp.z = (lp.z + bvol.bbox.min.z) * .5f;
             if (!metro)
                 lp.y -= .5f;
             I3D_light *light = (I3D_light *)::driver->CreateFrame(FRAME_LIGHT);
