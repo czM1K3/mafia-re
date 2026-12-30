@@ -2738,9 +2738,9 @@ uint C_entity::actionTick(ai_action *action, uint time, uint kind, uint *flags)
         switch (params->human->GetCar()->GetType())
         {
         case ACTOR_CAR:
-            if (!(params->human->GetCar()->GetSpeed() < 0.5f))
-                goto fail;
-            break;
+            if (params->human->GetCar()->GetSpeed() < 0.5f)
+                break;
+            goto fail;
         case ACTOR_RAILWAY:
             if (((C_railway *)params->human->GetCar())->isInStop())
                 break;
@@ -2759,12 +2759,15 @@ uint C_entity::actionTick(ai_action *action, uint time, uint kind, uint *flags)
             switch (params->human->GetCar()->GetType())
             {
             case ACTOR_CAR:
+            {
                 seat = AIManager.follow.GetCarSeat(this, params->human);
                 if (seat == -1)
                     goto fail;
-                if (!params->human->GetCar()->GetPlacementFromTCK1(seat, v_2c, diff, false))
+                C_car *car = params->human->GetCar();
+                if (!car->GetPlacementFromTCK1(seat, v_2c, diff, false))
                     goto fail;
                 break;
+            }
             case ACTOR_RAILWAY:
             {
                 C_railway *rail = (C_railway *)params->human->GetCar();
@@ -2839,12 +2842,15 @@ uint C_entity::actionTick(ai_action *action, uint time, uint kind, uint *flags)
         switch (params->human->GetCar()->GetType())
         {
         case ACTOR_CAR:
+        {
             seat = AIManager.follow.GetCarSeat(this, params->human);
             if (seat == -1)
                 goto fail;
-            if (!params->human->GetCar()->GetPlacementFromTCK1(seat, other, diff, false))
+            C_car *car = params->human->GetCar();
+            if (!car->GetPlacementFromTCK1(seat, other, diff, false))
                 goto fail;
             break;
+        }
         case ACTOR_RAILWAY:
         {
             C_railway *rail = (C_railway *)params->human->GetCar();
