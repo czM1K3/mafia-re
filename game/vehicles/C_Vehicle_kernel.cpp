@@ -1782,18 +1782,26 @@ S_vector C_Vehicle::DoWheelsCollision(float time, const S_vector &gravity, bool 
     uint flags;
     int front_hit = 0;
     int back_hit = 0;
-    S_vector result(0.0f, 0.0f, 0.0f);
+    // The two passes use adjacent scratch slots for the normal, the changes in linear and
+    // angular velocity, and the rear contact plane. Keep these pairs together for VC6.
+    struct S_linear_contact
+    {
+        S_vector normal, change;
+    } linear;
+    struct S_angular_contact
+    {
+        S_vector change;
+        S_plane rear;
+    } angular;
+    S_vector result;
+    result.Zero();
     bool resting = false;
-    S_vector p, nrm, r;
+    S_vector p, r;
     struct S_wheel_ray
     {
         S_vector dir, from;
     } ray;
-    S_plane front, back;
-    struct S_wheel_change
-    {
-        S_vector angular, linear;
-    } delta;
+    S_plane front;
     int i, count;
     if (num_wheels && !(vehicle_flags & VEHF_ON_BRIDGE))
     {
@@ -1857,9 +1865,10 @@ S_vector C_Vehicle::DoWheelsCollision(float time, const S_vector &gravity, bool 
             if (front_hit)
                 front.d = -(p.Dot(front.normal));
             ray.from = rear_axle_pos * model_matrix;
-            back_hit = gifCollision.TestLineV(ray.from, ray.dir, &p, &back.normal, wheel_coll_flags, wheel_coll_flags2);
+            back_hit = gifCollision.TestLineV(ray.from, ray.dir, &p, &angular.rear.normal,
+                wheel_coll_flags, wheel_coll_flags2);
             if (back_hit)
-                back.d = -(p.Dot(back.normal));
+                angular.rear.d = -(p.Dot(angular.rear.normal));
         }
     }
 
@@ -1891,7 +1900,7 @@ S_vector C_Vehicle::DoWheelsCollision(float time, const S_vector &gravity, bool 
                         if (r.Magnitude2() > ray.dir.Magnitude2())
                             hit = 0;
                         else
-                            nrm = front.normal;
+                            linear.normal = front.normal;
                     }
                 }
             }
@@ -1900,7 +1909,7 @@ S_vector C_Vehicle::DoWheelsCollision(float time, const S_vector &gravity, bool 
                 hit = back_hit;
                 if (hit)
                 {
-                    if (!RayPlane(ray.from, ray.dir, back, p))
+                    if (!RayPlane(ray.from, ray.dir, angular.rear, p))
                         hit = 0;
                     else
                     {
@@ -1908,19 +1917,19 @@ S_vector C_Vehicle::DoWheelsCollision(float time, const S_vector &gravity, bool 
                         if (r.Magnitude2() > ray.dir.Magnitude2())
                             hit = 0;
                         else
-                            nrm = back.normal;
+                            linear.normal = angular.rear.normal;
                     }
                 }
             }
         }
         else
-            hit = gifCollision.TestLineV(ray.from, ray.dir, &p, &nrm, wheel_coll_flags, wheel_coll_flags2);
+            hit = gifCollision.TestLineV(ray.from, ray.dir, &p, &linear.normal, wheel_coll_flags, wheel_coll_flags2);
         w->ground_coll = (g_collision_header *)hit;
         if (callback_CFW && hit)
             hit = (int)callback_CFW(callback_context, (const void *)hit, i);
         if (hit && w->tyre_id >= 0)
         {
-            w->ground_normal = nrm;
+            w->ground_normal = linear.normal;
             w->contact_pos = p;
             r = p - ray.from;
             if (w->flags & WHEELF_PUNCTURED)
@@ -1981,8 +1990,8 @@ S_vector C_Vehicle::DoWheelsCollision(float time, const S_vector &gravity, bool 
     S_vector &wheel_vector = ray.dir;
     S_quat q;
     count = 0;
-    delta.linear.Zero();
-    delta.angular.Zero();
+    linear.change.Zero();
+    angular.change.Zero();
     for (i = num_wheels; i--;)
     {
         S_wheel *w = wheels[i];
@@ -2028,13 +2037,13 @@ S_vector C_Vehicle::DoWheelsCollision(float time, const S_vector &gravity, bool 
                     // At 0x4e80c2 the cross product uses a separate copy of the impulse passed to callback_WC.
                     const S_vector impulse_for_rotation = impulse;
                     const double scale = inv_mass;
-                    delta.linear += impulse * scale;
+                    linear.change += impulse * scale;
 
                     cr = arm.Cross(impulse_for_rotation);
                     cr *= inv_model_rot_matrix;
                     cr *= inv_inertia;
                     cr *= model_rot_matrix;
-                    delta.angular -= cr;
+                    angular.change -= cr;
                     count++;
                     float force = impulse.MagnitudeXYZ();
                     if (detail_flags & VEHDETAIL_DEFORM)
@@ -2117,8 +2126,8 @@ S_vector C_Vehicle::DoWheelsCollision(float time, const S_vector &gravity, bool 
     }
     if (count)
     {
-        velocity += delta.linear;
-        angular_velocity += delta.angular;
+        velocity += linear.change;
+        angular_velocity += angular.change;
     }
 #pragma inline_depth()
     return result;
