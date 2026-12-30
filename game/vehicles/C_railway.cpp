@@ -2300,7 +2300,8 @@ void C_railway::GameInit()
             S_vector lp;
             lp.x = (bvol.bbox.min.x + bvol.bbox.max.x) * .5f;
             lp.y = (bvol.bbox.min.y + bvol.bbox.max.y) * .5f;
-            lp.z = (bvol.bbox.min.z + bvol.bbox.max.z) * .5f;
+            const float max_z = bvol.bbox.max.z;
+            lp.z = (bvol.bbox.min.z + max_z) * .5f;
             if (!metro)
                 lp.y -= .5f;
             I3D_light *light = (I3D_light *)::driver->CreateFrame(FRAME_LIGHT);
