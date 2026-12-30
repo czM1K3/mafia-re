@@ -2270,10 +2270,13 @@ void C_railway::GameInit()
     I3D_bvolume bvol;
     frame->GetHRBoundVolume(bvol);
     center_z = (bvol.bbox.max.z - bvol.bbox.min.z) * .5 + bvol.bbox.min.z;
-    // PS2 keeps the mean size in the member before it takes the inverse
-    inv_inertia = ((bvol.bbox.max.x - bvol.bbox.min.x) + (bvol.bbox.max.y - bvol.bbox.min.y) +
-        (bvol.bbox.max.z - bvol.bbox.min.z)) / 3.0f;
-    inv_inertia = 1.0f / (inv_inertia * inv_inertia * vehicle_mass / 4.0f);
+    // At 0x48b80a the PC adds Z and Y before X, then squares the mean before multiplying by mass.
+    const float size_x = bvol.bbox.max.x - bvol.bbox.min.x;
+    const float size_z = bvol.bbox.max.z - bvol.bbox.min.z;
+    inv_inertia = size_z + (bvol.bbox.max.y - bvol.bbox.min.y);
+    inv_inertia += size_x;
+    inv_inertia = inv_inertia / 3.0f;
+    inv_inertia = 1.0f / (vehicle_mass * (inv_inertia * inv_inertia) / 4.0f);
     Enumerate();
     seats.Init(this);
     GenEntries();
