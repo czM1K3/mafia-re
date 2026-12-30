@@ -1708,6 +1708,8 @@ void ai_path::GetSpecNodeB(S_vector from, S_vector to, S_plane &plane, C_actor *
                 blocked_a = true;
             if (gifCollision.TestLineHStatic(from, S_vector(points[imin].x, ey, points[imin].y) - from, NULL, NULL, 0))
                 blocked_b = true;
+            // Use the same path reference for the two later vector insertions to match VC6's register choices.
+            ai_path *const &path = this;
             uint idx = imax;
             if (blocked_a) {
                 idx = imin;
@@ -1736,8 +1738,10 @@ void ai_path::GetSpecNodeB(S_vector from, S_vector to, S_plane &plane, C_actor *
                     }
                 }
                 if (hit_actor && hit_actor->type == ACTOR_CAR) {
-                    for (i = 0; i < evading.size(); i++) {
-                        C_actor *other = evading[i].actor;
+                    // Look up the other car first. Its side is read after both frame updates.
+                    const std::vector<ai_actor_evading> &tracked = evading;
+                    for (i = 0; i < tracked.size(); i++) {
+                        C_actor *other = tracked[i].actor;
                         if (other->type == ACTOR_CAR) {
                             // At 0x4ff795 the first position is copied before the other frame updates.
                             S_vector positions[2];
@@ -1775,7 +1779,7 @@ void ai_path::GetSpecNodeB(S_vector from, S_vector to, S_plane &plane, C_actor *
                 }
             }
             if (hit_actor) {
-                std::vector<ai_actor_evading> &entries = evading;
+                std::vector<ai_actor_evading> &entries = path->evading;
                 for (i = 0; i < entries.size(); i++) {
                     if (hit_actor == entries[i].actor)
                         goto have_idx;
@@ -1804,7 +1808,7 @@ void ai_path::GetSpecNodeB(S_vector from, S_vector to, S_plane &plane, C_actor *
             sn.actor = hit_actor;
             // VC6 leaves the vector copy helper out of line here.
             VC6_LIMIT_INLINING(2);
-            specnodes.push_back(sn);
+            path->specnodes.push_back(sn);
             sn.coll = obj;
             spec_found = true;
         }
@@ -3271,7 +3275,7 @@ bool ai_path::isTurningNormalNode(S_vector &pos)
 // $E45
 
 // SYNTHETIC: GAME 0x5053d0
-// $E53
+// $E54
 
 // SYNTHETIC: GAME 0x5053f0
-// $E52
+// $E53
