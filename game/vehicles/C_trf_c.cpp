@@ -601,16 +601,15 @@ inline bool C_traffic_car::ChoosePooledCar(int slot)
     int k;
     for (;;)
     {
-        int cnt = pool_sizes[name_order[name_order_index]];
-        for (k = cnt; k--;)
+        for (k = pool_sizes[name_order[name_order_index]]; k--;)
         {
-            if (!pools[name_order[name_order_index]][k].picked &&
-                !pools[name_order[name_order_index]][k].active)
+            S_ELEMENT &car = pools[name_order[name_order_index]][k];
+            if (!car.picked && !car.active)
                 break;
         }
         if (k < 0)
         {
-            while (cnt--)
+            for (int cnt = pool_sizes[name_order[name_order_index]]; cnt--;)
                 pools[name_order[name_order_index]][cnt].picked = 0;
             for (k = pool_sizes[name_order[name_order_index]]; k--;)
             {
@@ -631,14 +630,15 @@ inline bool C_traffic_car::ChoosePooledCar(int slot)
     name_order_index++;
     if (name_order_index >= TRAFFIC_NAME_ORDER_SIZE)
         name_order_index = 0;
+    S_ELEMENT *&entry = elems[slot];
     if (elems[slot]->police && num_active + chlupac_count >= num_elems)
     {
-        elems[slot] = NULL;
+        entry = NULL;
         return false;
     }
     if (elems[slot]->mafia && num_active + mafian_count >= num_elems)
     {
-        elems[slot] = NULL;
+        entry = NULL;
         return false;
     }
     return true;
