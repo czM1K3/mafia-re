@@ -2211,15 +2211,18 @@ void C_railway::GameInit()
         // The dummy's matrix without its scale, which goes into the box
         coll_matrix = coll_frame->GetMatrix();
         S_vector scale;
-        scale = coll_frame->GetWorldScale();
+        I3D_frame *dummy = coll_frame;
+        scale = dummy->GetWorldScale();
         coll_matrix(0) /= scale.x;
-        coll_matrix(1) /= coll_frame->GetWorldScale().y;
+        coll_matrix(1) /= dummy->GetWorldScale().y;
         coll_matrix(2) /= coll_frame->GetWorldScale().z;
         inv_matrices[0] = coll_matrix;
-        inv_matrices[0].Invert();
+        S_matrix &inverse = inv_matrices[0];
+        inverse.Invert();
         I3D_bbox box = ((I3D_dummy *)coll_frame)->bbox;
         const S_vector ext_scale = coll_frame->GetWorldScale();
-        S_vector ext = (box.max - box.min) * ext_scale;
+        S_vector ext;
+        ext = ext_scale * (box.max - box.min);
         // The box diagonal adds X and Y before Z (0x48b1c8, 0x48b1d2).
         float radius = ext.MagnitudeXYZ() * .5f;
         S_vector scale_min;
@@ -2245,7 +2248,8 @@ void C_railway::GameInit()
         colls[i].bbox = volume.bbox;
         world_scale = wagon_frames[i - 1]->GetWorldScale();
         float mx = Max(world_scale.x, Max(world_scale.y, world_scale.z));
-        ((I3D_bsphere &)colls[i].bsphere).radius = mx * volume.bsphere.radius;
+        const float radius = volume.bsphere.radius;
+        ((I3D_bsphere &)colls[i].bsphere).radius = radius * mx;
         ((I3D_bsphere &)colls[i].bsphere).pos = volume.bsphere.pos * frame->GetMatrix();
         colls[i].flags = DYNCOLLF_RAIL;
         colls[i].matrix = (S_matrix *)&wagon_frames[i - 1]->GetMatrix();
@@ -2289,7 +2293,7 @@ void C_railway::GameInit()
     lights.clear();
     S_enum_lights ctx;
     ctx.tram = this;
-    if (act_mission->GetGame()->night_mission)
+    if (act_mission->GetGame()->IsNightMission())
     {
         if (act_mission->GetOptions().game_effects > OPTION_LOW)
         {
