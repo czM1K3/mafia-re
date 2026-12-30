@@ -10722,7 +10722,9 @@ void C_entity::Process(uint time)
                 used_railway = NULL;
                 Do_Breath();
                 command_state = 0;
-                script_flags &= ~ESCRIPTF_RAILWAY;
+                // Keep the flag store in the railway case before joining STOPANIM at NextCommand.
+                const uint &flags = script_flags & ~ESCRIPTF_RAILWAY;
+                script_flags = flags;
                 NextCommand(NULL);
                 break;
             }
@@ -11515,7 +11517,8 @@ void C_entity::Process(uint time)
                     {
                         // Other owner types keep the preceding hit. The PC seeds it at 0x522bf9 from
                         // the slot that held the 0.5f scale for the centre, so the first one blocks.
-                        int object_hit = 1;
+                        // Keep the raw hierarchy result for the following owner, including a null result.
+                        size_t object_hit = 1;
                         for (uint j = 0; j < colls.size(); j++)
                         {
                             C_actor *owner = colls[j]->owner;
@@ -11527,8 +11530,8 @@ void C_entity::Process(uint time)
                                 case ACTOR_RAILWAY:
                                 case ACTOR_CAR:
                                 {
-                                    object_hit = act_mission->GetScene()->TestColHierarchy(eye, center - eye,
-                                        owner->GetFrame(), col, COLF_COLORKEY, NULL, 0, NULL) != NULL;
+                                    object_hit = (size_t)act_mission->GetScene()->TestColHierarchy(eye, center - eye,
+                                        owner->GetFrame(), col, COLF_COLORKEY, NULL, 0, NULL);
                                 }
                                 }
                                 if (object_hit)
@@ -17099,7 +17102,7 @@ void C_entity::AddBlockedCon(blocked_con *con)
 // $E69
 
 // SYNTHETIC: GAME 0x530360
-// $E70
+// $E71
 
 // SYNTHETIC: GAME 0x005bce00
 // $E68
@@ -17108,7 +17111,7 @@ void C_entity::AddBlockedCon(blocked_con *con)
 // $E68
 
 // SYNTHETIC: GAME 0x530380
-// $E69
+// $E70
 
 // Event's body and switch table end at 0x524647; the eight bytes 0x524648-0x52464f are the aligner's 0x90 fill
 // inside the original row's extent before the next entity at 0x524650, and no branch of the body (0x5240a0-0x524647,
