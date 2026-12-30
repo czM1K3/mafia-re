@@ -10086,9 +10086,7 @@ void C_entity::Process(uint time)
                     // Match the X, Z, Y sum at 0x520331. Rounding can put a car on either side of the entry limit.
                     S_vector delta = GetFrame()->GetWorldPos() - actor_regs[p->reg]->GetFrame()->GetWorldPos();
                     float sq = delta.x * delta.x;
-                    sq += delta.z * delta.z;
-                    sq += delta.y * delta.y;
-                    if (sq < 9.0f)
+                    if ((sq += delta.z * delta.z) + delta.y * delta.y < 9.0f)
                     {
                         Use_Actor(actor_regs[p->reg], HUMAN_USE_IN, p->seat, 0);
                         break;
@@ -10954,6 +10952,7 @@ void C_entity::Process(uint time)
             }
             break;
         }
+        uint wagon;
         if (command_state == 0)
         {
             C_railway *railway = (C_railway *)GetCar();
@@ -10961,7 +10960,6 @@ void C_entity::Process(uint time)
             {
                 if (railway->isInStation())
                 {
-                    uint wagon;
                     railway->Lock();
                     railway->GetInnerEntry(GetFrame()->GetPos(), &walk_target, &walk_dir, &wagon);
                     command_state = 1;
