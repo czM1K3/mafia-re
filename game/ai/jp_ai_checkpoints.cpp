@@ -1176,7 +1176,6 @@ void ai_path::GetSpecNodeA(S_vector from, S_vector to, S_plane &plane, C_actor *
     S_vector2 dmax;
     S_vector2 q;
     S_vector2 dn;
-    VC6_LIMIT_INLINING(2);
     std::vector<S_vector2> pts;
     C_door *door;
     I3D_frame *frm;
@@ -1185,6 +1184,11 @@ void ai_path::GetSpecNodeA(S_vector from, S_vector to, S_plane &plane, C_actor *
     ai_actor_evading ev;
     if (depth > 8)
         return;
+    // Keep the ray results together in the order VC6 uses for this search.
+    struct S_probe
+    {
+        S_vector hit2, hit;
+    } rays;
     switch (act->GetType()) {
     case ACTOR_ENTITY:
         gifCollision.DynSetNextCollOwnerMult(((C_entity *)act)->GetColls(), ((C_entity *)act)->NumColls(), NULL);
@@ -1201,8 +1205,6 @@ void ai_path::GetSpecNodeA(S_vector from, S_vector to, S_plane &plane, C_actor *
     side *= SPEC_NODE_SHOULDER_WIDTH / len;
     tDynamicCollObject *obj;
     tDynamicCollObject *obj2;
-    S_vector hit1;
-    S_vector hit2;
     if (stuck_count > 20) {
         obj = NULL;
         TestDetailLines(&from, &side, &to, &obj);
@@ -1213,20 +1215,20 @@ void ai_path::GetSpecNodeA(S_vector from, S_vector to, S_plane &plane, C_actor *
         memset(&lift.x, 0, sizeof(float));
         memset(&lift.z, 0, sizeof(float));
         lift.y = 0.75f;
-        obj = gifCollision.TestLineHDynamic(side + from + lift, to, &hit1, NULL, DYNCOLLF_UPPER);
+        obj = gifCollision.TestLineHDynamic(side + from + lift, to, &rays.hit, NULL, DYNCOLLF_UPPER);
         if (obj && obj->owner && obj->owner == act2)
             obj = NULL;
-        obj2 = gifCollision.TestLineHDynamic(from - side + lift, to, &hit2, NULL, DYNCOLLF_UPPER);
+        obj2 = gifCollision.TestLineHDynamic(from - side + lift, to, &rays.hit2, NULL, DYNCOLLF_UPPER);
         if (obj2 && obj2->owner && obj2->owner == act2)
             obj2 = NULL;
-        bool upper_path_clear = !obj && !obj2;
+        const bool &upper_path_clear = !obj && !obj2;
         if (upper_path_clear) {
             lift.y = 0.25f;
-            obj = gifCollision.TestLineHDynamic(side + from + lift, to, &hit1, NULL,
+            obj = gifCollision.TestLineHDynamic(side + from + lift, to, &rays.hit, NULL,
                 DYNCOLLF_UPPER);
             if (obj && obj->owner && obj->owner == act2)
                 obj = NULL;
-            obj2 = gifCollision.TestLineHDynamic(from - side + lift, to, &hit2, NULL,
+            obj2 = gifCollision.TestLineHDynamic(from - side + lift, to, &rays.hit2, NULL,
                 DYNCOLLF_UPPER);
             if (obj2 && obj2->owner && obj2->owner == act2)
                 obj2 = NULL;
@@ -1311,9 +1313,9 @@ void ai_path::GetSpecNodeA(S_vector from, S_vector to, S_plane &plane, C_actor *
                 }
             }
         }
-        hit1 -= from;
-        hit2 -= from;
-        if (hit1.Magnitude2() < hit2.Magnitude2()) {
+        rays.hit -= from;
+        rays.hit2 -= from;
+        if (rays.hit.Magnitude2() < rays.hit2.Magnitude2()) {
             oa = obj->owner;
             ok = oa ? oa->GetBoundPoints2D(pts, obj->frame) : GetBoundPoints2D(pts, obj->frame);
             obstacle_y = obj->frame->GetWorldPos().y;
@@ -1483,6 +1485,8 @@ have_sel:
     node.unknown_c = 1;
     node.actor = oa;
     node.coll = obj;
+    // Share the points cleanup with the depth limit return at 0x4feb57.
+    VC6_LIMIT_INLINING(1);
     specnodes.push_back(node);
     spec_found = true;
 }
@@ -1501,10 +1505,12 @@ void ai_path::GetSpecNodeB(S_vector from, S_vector to, S_plane &plane, C_actor *
     C_actor *const &target_actor = act;
     ai_actor_evading e;
     std::vector<S_vector2> points;
-    S_vector right;
-    S_vector hit;
-    S_vector hit2;
     float len;
+    // Keep the ray results together in the order VC6 uses for this search.
+    struct S_probe
+    {
+        S_vector right, hit, hit2;
+    } rays;
     if (depth > 8)
         goto end;
     switch (target_actor->GetType()) {
@@ -1516,17 +1522,17 @@ void ai_path::GetSpecNodeB(S_vector from, S_vector to, S_plane &plane, C_actor *
         break;
     }
 
-    right = to.Cross(UP);
-    len = right.MagnitudeZYX();
+    rays.right = to.Cross(UP);
+    len = rays.right.MagnitudeZYX();
     if (len < 0.001f)
         return;
-    right *= SPEC_NODE_SHOULDER_WIDTH / len;
+    rays.right *= SPEC_NODE_SHOULDER_WIDTH / len;
 
     tDynamicCollObject *obj;
     tDynamicCollObject *obj2;
     if (stuck_count > 20) {
         obj = NULL;
-        TestDetailLines(&from, &right, &to, &obj);
+        TestDetailLines(&from, &rays.right, &to, &obj);
         obj2 = obj;
     } else {
         // Keep both horizontal adds in VC6. Adding positive zero changes a negative zero ray origin.
@@ -1534,21 +1540,21 @@ void ai_path::GetSpecNodeB(S_vector from, S_vector to, S_plane &plane, C_actor *
         memset(&lift.x, 0, sizeof(float));
         memset(&lift.z, 0, sizeof(float));
         lift.y = 0.75f;
-        obj = gifCollision.TestLineHDynamic((right + from) + lift, to, &hit, NULL,
+        obj = gifCollision.TestLineHDynamic((rays.right + from) + lift, to, &rays.hit, NULL,
             DYNCOLLF_UPPER);
         if (obj && obj->owner && obj->owner == act2)
             obj = NULL;
-        obj2 = gifCollision.TestLineHDynamic((from - right) + lift, to, &hit2, NULL,
+        obj2 = gifCollision.TestLineHDynamic((from - rays.right) + lift, to, &rays.hit2, NULL,
             DYNCOLLF_UPPER);
         if (obj2 && obj2->owner && obj2->owner == act2)
             obj2 = NULL;
         if (!obj && !obj2) {
             lift.y = 0.25f;
-            obj = gifCollision.TestLineHDynamic((right + from) + lift, to, &hit, NULL,
+            obj = gifCollision.TestLineHDynamic((rays.right + from) + lift, to, &rays.hit, NULL,
                 DYNCOLLF_UPPER);
             if (obj && obj->owner && obj->owner == act2)
                 obj = NULL;
-            obj2 = gifCollision.TestLineHDynamic((from - right) + lift, to, &hit2, NULL,
+            obj2 = gifCollision.TestLineHDynamic((from - rays.right) + lift, to, &rays.hit2, NULL,
                 DYNCOLLF_UPPER);
             if (obj2 && obj2->owner && obj2->owner == act2)
                 obj2 = NULL;
@@ -1636,11 +1642,11 @@ void ai_path::GetSpecNodeB(S_vector from, S_vector to, S_plane &plane, C_actor *
                 }
             }
         }
-        hit -= from;
-        hit2 -= from;
+        rays.hit -= from;
+        rays.hit2 -= from;
         // Compare XZ first. At 0x4ff287 and 0x4ff2a3 the vertical terms are added last.
-        near1 = (hit.z * hit.z + hit.x * hit.x) + hit.y * hit.y <
-            (hit2.z * hit2.z + hit2.x * hit2.x) + hit2.y * hit2.y;
+        near1 = (rays.hit.z * rays.hit.z + rays.hit.x * rays.hit.x) + rays.hit.y * rays.hit.y <
+            (rays.hit2.z * rays.hit2.z + rays.hit2.x * rays.hit2.x) + rays.hit2.y * rays.hit2.y;
     }
     if (near1) {
         hit_actor = obj->owner;
@@ -1816,10 +1822,11 @@ void ai_path::GetSpecNodeC(S_vector from, S_vector to, C_actor *act, uint depth,
     std::vector<S_vector2> points;
     if (depth > 8)
         return;
-    // Retain the same x and z additions as in GetSpecNodeA and GetSpecNodeB.
-    S_vector lift;
-    memset(&lift, 0, sizeof(lift));
-    lift.y = 0.75f;
+    // Keep the ray results together in the order VC6 uses for this search.
+    struct S_probe
+    {
+        S_vector right, hit2, hit;
+    } rays;
     switch (act->GetType()) {
     case ACTOR_ENTITY:
         gifCollision.DynSetNextCollOwnerMult(((C_human *)act)->GetColls(), ((C_human *)act)->NumColls(), 0);
@@ -1829,35 +1836,36 @@ void ai_path::GetSpecNodeC(S_vector from, S_vector to, C_actor *act, uint depth,
         break;
     }
 
-    S_vector right;
-    right = to.Cross(UP);
-    float len = right.Magnitude();
+    rays.right = to.Cross(UP);
+    float len = rays.right.Magnitude();
     if (len < 0.001f)
         return;
-    right *= SPEC_NODE_SHOULDER_WIDTH / len;
+    rays.right *= SPEC_NODE_SHOULDER_WIDTH / len;
 
     tDynamicCollObject *obj;
     tDynamicCollObject *obj2;
-    S_vector hit;
-    S_vector hit2;
     if (stuck_count > 20) {
         obj = NULL;
-        TestDetailLines(&from, &right, &to, &obj);
+        TestDetailLines(&from, &rays.right, &to, &obj);
         obj2 = obj;
     } else {
-        obj = gifCollision.TestLineHDynamic((right + from) + lift, to, &hit, NULL, DYNCOLLF_UPPER);
+        // Retain the same x and z additions as in GetSpecNodeA and GetSpecNodeB.
+        S_vector lift;
+        memset(&lift.x, 0, sizeof(float));
+        memset(&lift.z, 0, sizeof(float));
+        lift.y = 0.75f;
+        obj = gifCollision.TestLineHDynamic((rays.right + from) + lift, to, &rays.hit, NULL, DYNCOLLF_UPPER);
         if (obj && obj->owner && obj->owner == act2)
             obj = NULL;
-        obj2 = gifCollision.TestLineHDynamic((from - right) + lift, to, &hit2, NULL, DYNCOLLF_UPPER);
+        obj2 = gifCollision.TestLineHDynamic((from - rays.right) + lift, to, &rays.hit2, NULL, DYNCOLLF_UPPER);
         if (obj2 && obj2->owner && obj2->owner == act2)
             obj2 = NULL;
-        const bool &clear = !obj && !obj2;
-        if (clear) {
+        if (!obj && !obj2) {
             lift.y = 0.25f;
-            obj = gifCollision.TestLineHDynamic((right + from) + lift, to, &hit, NULL, DYNCOLLF_UPPER);
+            obj = gifCollision.TestLineHDynamic((rays.right + from) + lift, to, &rays.hit, NULL, DYNCOLLF_UPPER);
             if (obj && obj->owner && obj->owner == act2)
                 obj = NULL;
-            obj2 = gifCollision.TestLineHDynamic((from - right) + lift, to, &hit2, NULL, DYNCOLLF_UPPER);
+            obj2 = gifCollision.TestLineHDynamic((from - rays.right) + lift, to, &rays.hit2, NULL, DYNCOLLF_UPPER);
             if (obj2 && obj2->owner && obj2->owner == act2)
                 obj2 = NULL;
         }
@@ -1963,9 +1971,9 @@ void ai_path::GetSpecNodeC(S_vector from, S_vector to, C_actor *act, uint depth,
                 }
             }
         }
-        hit -= from;
-        hit2 -= from;
-        if (hit.Magnitude2() < hit2.Magnitude2()) {
+        rays.hit -= from;
+        rays.hit2 -= from;
+        if (rays.hit.Magnitude2() < rays.hit2.Magnitude2()) {
             owner = obj->owner;
             if (owner)
                 ok = owner->GetBoundPoints2D(points, obj->frame);
