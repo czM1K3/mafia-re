@@ -2210,12 +2210,11 @@ void C_railway::GameInit()
     {
         // The dummy's matrix without its scale, which goes into the box
         coll_matrix = coll_frame->GetMatrix();
-        S_vector scale = coll_frame->GetWorldScale();
+        S_vector scale;
+        scale = coll_frame->GetWorldScale();
         coll_matrix(0) /= scale.x;
-        scale = coll_frame->GetWorldScale();
-        coll_matrix(1) /= scale.y;
-        scale = coll_frame->GetWorldScale();
-        coll_matrix(2) /= scale.z;
+        coll_matrix(1) /= coll_frame->GetWorldScale().y;
+        coll_matrix(2) /= coll_frame->GetWorldScale().z;
         inv_matrices[0] = coll_matrix;
         inv_matrices[0].Invert();
         I3D_bbox box = ((I3D_dummy *)coll_frame)->bbox;
@@ -2258,11 +2257,11 @@ void C_railway::GameInit()
         gifCollision.DynInsert(&colls[i]);
     }
     dyn_colls = new std::vector<tDynamicCollObject *>[num_wagons + 1];
-    int node = act_mission->GetWebPath()->GetNearNode(pos, -1.0f, WEBF_RAIL | WEBF_STOP);
-    if (node != -1)
+    uint node = act_mission->GetWebPath()->GetNearNode(pos, -1.0f, WEBF_RAIL | WEBF_STOP);
+    if (node != (uint)-1)
     {
         back_nodes.push_back(node);
-        S_vector d = act_mission->GetWebPath()->nodes[back_nodes[0]].GetPos() - front_pos;
+        S_vector d = act_mission->GetWebPath()->GetNode(back_nodes[0]).GetPos() - front_pos;
         front_pos += d;
         back_pos += d;
     }
@@ -2430,12 +2429,7 @@ void C_railway::GameInit()
             person->should_keep_sitting = rnd(200) + 5;
             person->wagon_index = rnd(num_wagons + 1);
             person->seat_index = seats.FindFreeSeat(person->wagon_index, NULL, 0.0f);
-            if (person->seat_index == RSEAT_NONE)
-            {
-                delete person;
-                mdl->Release();
-            }
-            else
+            if (person->seat_index != RSEAT_NONE)
             {
                 seats.ReserveSeat(person->seat_index, person);
                 person->should_keep_sitting = rnd(5) + 3;
@@ -2466,6 +2460,11 @@ void C_railway::GameInit()
                 person->anim_container->Init((I3D_model *)person->frame_model);
                 person->SetAnim(500);
                 persons.push_back(person);
+            }
+            else
+            {
+                delete person;
+                mdl->Release();
             }
         }
     }
@@ -2501,7 +2500,8 @@ void C_railway::GameInit()
                     C_web_connection *conn = start->GetConn(j);
                     if (!(conn->flags & WEBF_ONEWAY))
                     {
-                        cur = &GetCheckpoints()->nodes[conn->node];
+                        C_web_path *const &path = GetCheckpoints();
+                        cur = &path->GetNode(conn->node);
                         break;
                     }
                 }
@@ -5196,7 +5196,7 @@ void C_railway::NetDirect(uint time)
 // $E87
 
 // SYNTHETIC: GAME 0x499060
-// $E113
+// $E114
 
 // SYNTHETIC: GAME 0x499080
-// $E112
+// $E113
