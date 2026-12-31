@@ -823,7 +823,7 @@
 0x00451860  100.00%   C_traffic_element::SetNewNode
 0x00451ff0  100.00%   C_traffic_element::MavaNaTaxi
 0x00452ca0  100.00%   C_traffic_element::EndMavaniNaTaxi
-0x00452cd0  76.36%    C_traffic_element::Tick
+0x00452cd0  76.77%    C_traffic_element::Tick
 0x004564a0  100.00%   S_vector::operator-=
 0x004564f0  100.00%   C_traffic_element::UpdateModel
 0x00456630  100.00%   C_traffic_element::SetModel
@@ -1226,7 +1226,7 @@
 0x00487d30  100.00%   C_railway::SpringProcess
 0x00488140  100.00%   C_railway::AI
 0x004894d0  100.00%*  C_railway::Update
-0x0048a390  94.35%    C_railway::GameInit
+0x0048a390  99.70%    C_railway::GameInit
 0x0048cfa0  100.00%   C_railway::GameDone
 0x0048d530  100.00%   C_railway::Collision
 0x0048d890  100.00%   C_railway::IsPossibleColl
@@ -1479,7 +1479,7 @@
 0x004ab130  100.00%   C_actor::DuplicateFrom
 0x004ab140  100.00%   C_traffic_car::DeactivateElem
 0x004ab900  100.00%   C_traffic_car::S_ELEMENT::~S_ELEMENT
-0x004ab910  54.64%    C_traffic_car::ActivateElems
+0x004ab910  58.04%    C_traffic_car::ActivateElems
 0x004af150  100.00%   S_vector2::Intersection
 0x004af1c0  100.00%   C_traffic_car::GetNewPosInfo
 0x004af6a0  100.00%*  C_traffic_car::FindLastCrossing
@@ -1710,7 +1710,7 @@
 0x004e19d0  100.00%   C_Vehicle::MotorRot
 0x004e1ce0  100.00%   C_Vehicle::Engine
 0x004e2090  89.15%    C_Vehicle::Move
-0x004e6af0  94.33%    C_Vehicle::DoWheelsCollision
+0x004e6af0  94.69%    C_Vehicle::DoWheelsCollision
 0x004e8af0  100.00%   C_Vehicle::BodyCollision
 0x004ea9c0  100.00%   $E25(5)
 0x004ea9e0  100.00%   $E24(8)
@@ -1864,9 +1864,9 @@
 0x004fcfd0  100.00%   ai_wayfind::FindWaySEARCH
 0x004fd330  100.00%   ai_wayfind::hasCornerVisHide
 0x004fd630  100.00%   ai_path::Destroy
-0x004fd6c0  65.58%    ai_path::GetSpecNodeA
-0x004feb80  54.65%    ai_path::GetSpecNodeB
-0x004ffdd0  62.23%    ai_path::GetSpecNodeC
+0x004fd6c0  66.44%    ai_path::GetSpecNodeA
+0x004feb80  62.82%    ai_path::GetSpecNodeB
+0x004ffdd0  66.59%    ai_path::GetSpecNodeC
 0x005010a0  100.00%   ai_path::UpdateSpec
 0x005019d0  100.00%   ai_path::GetNextNormalWaypoint
 0x00501c60  100.00%   ai_path::GetNormalWaypoint
@@ -1946,7 +1946,7 @@
 0x00507ed0  100.00%   C_entity::Hit
 0x005080e0  100.00%   C_entity::cbHitInfo
 0x00508150  89.37%    C_entity::AI
-0x0050a2c0  85.46%    C_entity::actionTick
+0x0050a2c0  85.94%    C_entity::actionTick
 0x0051ac60  100.00%   S_vector2::Square
 0x0051ac80  100.00%   UpCross
 0x0051acd0  100.00%   CrossUp
@@ -1981,7 +1981,7 @@
 0x0051cd90  100.00%   S_params_copy::~S_params_copy
 0x0051cdd0  100.00%   C_entity::DecodeInstruction
 0x0051f3e0  100.00%   C_entity::DecompileCommand
-0x0051fda0  92.84%    C_entity::Process
+0x0051fda0  94.55%    C_entity::Process
 0x00523370  100.00%   DotProduct
 0x00523390  100.00%   ai_group::AddCar
 0x00523540  100.00%   C_entity::scriptTick
@@ -2444,7 +2444,7 @@
 0x00549f60  100.00%   $CRT_CPP_Initializer(150)
 0x00549f80  100.00%   $E18(12)
 0x00549f90  100.00%   C_web_node::~C_web_node
-0x00549fc0  95.95%    C_web_node::Resize
+0x00549fc0  100.00%   C_web_node::Resize
 0x0054a0a0  100.00%   C_web_node::AddConn
 0x0054a160  100.00%   C_web_node::DeleteConn
 0x0054a1a0  100.00%   C_web_node::FindConnIdx
@@ -3218,7 +3218,7 @@
 0x005a3c60  100.00%   C_game::Done
 0x005a4d20  100.00%   C_game::DoneIntern
 0x005a5070  100.00%   C_game::ChangeActState
-0x005a51c0  86.59%    C_game::Tick
+0x005a51c0  86.73%    C_game::Tick
 0x005a6d60  100.00%   C_game::DoubleKiss
 0x005a77c0  100.00%   C_game::AddTemporaryActor
 0x005a79a0  100.00%   C_game::RemoveTemporaryActor
@@ -3587,7 +3587,7 @@
 0x005cafb0  100.00%   g_collision::SphereInDynamics
 0x005cbed0  100.00%   g_collision::SphereInEdge
 0x005cc470  100.00%*  g_collision::SphereInFace
-0x005cd040  96.63%    g_collision::SphereInAABox
+0x005cd040  97.02%    g_collision::SphereInAABox
 0x005d15a0  100.00%   g_collision::SphereInNonface
 0x005d3870  100.00%*  g_collision::SphereInTreeLevel
 0x005d39a0  100.00%   g_collision::_TestSphereB
