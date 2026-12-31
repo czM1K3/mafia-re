@@ -11,7 +11,7 @@
 // Open:
 // - The three GetSpecNode searches still differ in their vector temporaries, register use and inlining.
 //   For example, the original adds the lift vector's zero x and z from memory. VC6 folds some of those
-//   additions here. GetSpecNodeB and C also have different frame sizes.
+//   additions here. GetSpecNodeC also has a different frame size.
 // - Tick's human and its temporaries in each other's registers.
 // - The tables' .bss: the original's is in their definition order, ours in VC6's hash order.
 
@@ -1502,18 +1502,18 @@ have_sel:
 // FUNCTION: GAME 0x4feb80
 void ai_path::GetSpecNodeB(S_vector from, S_vector to, S_plane &plane, C_actor *act, uint depth, C_actor *act2)
 {
-    C_actor *const &target_actor = act;
     ai_actor_evading e;
     std::vector<S_vector2> points;
     float len;
-    // Keep the ray results together in the order VC6 uses for this search.
+    if (depth > 8)
+        return;
+
+    // Keep the two ray hits and the shoulder offset in VC6's stack order.
     struct S_probe
     {
-        S_vector right, hit, hit2;
+        S_vector hit, hit2, right;
     } rays;
-    if (depth > 8)
-        goto end;
-    switch (target_actor->GetType()) {
+    switch (act->GetType()) {
     case ACTOR_DOG:
         gifCollision.DynSetNextCollOwnerMult(((C_dog *)act)->GetColls(), 2, 0);
         break;
@@ -1562,54 +1562,72 @@ void ai_path::GetSpecNodeB(S_vector from, S_vector to, S_plane &plane, C_actor *
     }
     gifCollision.DynSetNextCollOwner(0, 0);
 
-    C_door *door;
-    const S_vector *wp;
-    float dx, dz;
+    // As in GetSpecNodeC, give each door its own exits. VC6 merges their common tails and keeps this in ESI.
+    // Test the owner for the open state before clearing the hit. The saved door is still needed if closed.
     if (obj && obj->owner && obj->owner->GetType() == ACTOR_DOOR) {
-        door = (C_door *)obj->owner;
-        if (door->GetState() != C_door::STATE_OPEN)
+        C_door *door = (C_door *)obj->owner;
+        float dx, dz;
+        if (((C_door *)obj->owner)->GetState() != C_door::STATE_OPEN)
             obj = NULL;
         if (door->GetState() == C_door::STATE_CLOSED) {
-            if (target_actor->GetType() == ACTOR_DOG) {
+            if (act->GetType() == ACTOR_DOG) {
                 blocked.time = 0;
-                goto block_way;
-            }
-            wp = &door->GetFrame()->GetWorldPos();
-            dx = from.x - wp->x;
-            dz = from.z - wp->z;
-            if (dx * dx + dz * dz < 9.0f)
-                goto door_found;
-        }
-    }
-    if (obj2 && obj2->owner && obj2->owner->GetType() == ACTOR_DOOR) {
-        door = (C_door *)obj2->owner;
-        if (door->GetState() != C_door::STATE_OPEN)
-            obj2 = NULL;
-        if (door->GetState() == C_door::STATE_CLOSED) {
-            if (target_actor->GetType() == ACTOR_DOG) {
-                blocked.time = 0;
-                goto block_way;
-            }
-            wp = &door->GetFrame()->GetWorldPos();
-            dx = from.x - wp->x;
-            dz = from.z - wp->z;
-            if (dx * dx + dz * dz < 2.25f) {
-            door_found:
-                obstacle = door;
-                if (!door->IsLocked())
-                    goto end;
-                blocked.time = 0;
-            block_way:
                 state = AIPATH_BLOCKED;
                 blocked.node = nodes[node_index].web_node;
                 blocked.blocked_node = nodes[node_index].web_node;
                 blocked.conn = BLOCKED_CON_NODE;
                 blocked.time = act_mission->GetGame()->GetGameTime() + 30000;
-                goto end;
+                return;
+            }
+            const S_vector &pos = door->GetFrame()->GetWorldPos();
+            dx = from.x - pos.x;
+            dz = from.z - pos.z;
+            if (dx * dx + dz * dz < 9.0f) {
+                obstacle = door;
+                if (door->IsLocked()) {
+                    blocked.time = 0;
+                    state = AIPATH_BLOCKED;
+                    blocked.node = nodes[node_index].web_node;
+                    blocked.blocked_node = nodes[node_index].web_node;
+                    blocked.conn = BLOCKED_CON_NODE;
+                    blocked.time = act_mission->GetGame()->GetGameTime() + 30000;
+                }
+                return;
             }
         }
     }
-
+    if (obj2 && obj2->owner && obj2->owner->GetType() == ACTOR_DOOR) {
+        C_door *door = (C_door *)obj2->owner;
+        float dx, dz;
+        if (((C_door *)obj2->owner)->GetState() != C_door::STATE_OPEN)
+            obj2 = NULL;
+        if (door->GetState() == C_door::STATE_CLOSED) {
+            if (act->GetType() == ACTOR_DOG) {
+                blocked.time = 0;
+                state = AIPATH_BLOCKED;
+                blocked.node = nodes[node_index].web_node;
+                blocked.blocked_node = nodes[node_index].web_node;
+                blocked.conn = BLOCKED_CON_NODE;
+                blocked.time = act_mission->GetGame()->GetGameTime() + 30000;
+                return;
+            }
+            const S_vector &pos = door->GetFrame()->GetWorldPos();
+            dx = from.x - pos.x;
+            dz = from.z - pos.z;
+            if (dx * dx + dz * dz < 2.25f) {
+                obstacle = door;
+                if (door->IsLocked()) {
+                    blocked.time = 0;
+                    state = AIPATH_BLOCKED;
+                    blocked.node = nodes[node_index].web_node;
+                    blocked.blocked_node = nodes[node_index].web_node;
+                    blocked.conn = BLOCKED_CON_NODE;
+                    blocked.time = act_mission->GetGame()->GetGameTime() + 30000;
+                }
+                return;
+            }
+        }
+    }
     if (!obj) {
         if (!obj2)
             return;
@@ -1708,8 +1726,7 @@ void ai_path::GetSpecNodeB(S_vector from, S_vector to, S_plane &plane, C_actor *
                 blocked_a = true;
             if (gifCollision.TestLineHStatic(from, S_vector(points[imin].x, ey, points[imin].y) - from, NULL, NULL, 0))
                 blocked_b = true;
-            // Use the same path reference for the two later vector insertions to match VC6's register choices.
-            ai_path *const &path = this;
+
             uint idx = imax;
             if (blocked_a) {
                 idx = imin;
@@ -1739,9 +1756,8 @@ void ai_path::GetSpecNodeB(S_vector from, S_vector to, S_plane &plane, C_actor *
                 }
                 if (hit_actor && hit_actor->type == ACTOR_CAR) {
                     // Look up the other car first. Its side is read after both frame updates.
-                    const std::vector<ai_actor_evading> &tracked = evading;
-                    for (i = 0; i < tracked.size(); i++) {
-                        C_actor *other = tracked[i].actor;
+                    for (i = 0; i < evading.size(); i++) {
+                        C_actor *other = evading[i].actor;
                         if (other->type == ACTOR_CAR) {
                             // At 0x4ff795 the first position is copied before the other frame updates.
                             S_vector positions[2];
@@ -1779,16 +1795,15 @@ void ai_path::GetSpecNodeB(S_vector from, S_vector to, S_plane &plane, C_actor *
                 }
             }
             if (hit_actor) {
-                std::vector<ai_actor_evading> &entries = path->evading;
-                for (i = 0; i < entries.size(); i++) {
-                    if (hit_actor == entries[i].actor)
+                for (i = 0; i < evading.size(); i++) {
+                    if (hit_actor == evading[i].actor)
                         goto have_idx;
                 }
                 e.time = act_mission->game->game_time;
                 e.depth = depth;
                 e.side = (idx != imax) + 1;
                 e.actor = hit_actor;
-                entries.push_back(e);
+                evading.push_back(e);
             }
         have_idx:
 
@@ -1808,12 +1823,11 @@ void ai_path::GetSpecNodeB(S_vector from, S_vector to, S_plane &plane, C_actor *
             sn.actor = hit_actor;
             // VC6 leaves the vector copy helper out of line here.
             VC6_LIMIT_INLINING(2);
-            path->specnodes.push_back(sn);
+            specnodes.push_back(sn);
             sn.coll = obj;
             spec_found = true;
         }
     }
-end:;
 }
 
 // The special nodes around the actors and objects in the way, the third way (PS2 GetSpecNodeC): from the place from
@@ -3275,7 +3289,7 @@ bool ai_path::isTurningNormalNode(S_vector &pos)
 // $E45
 
 // SYNTHETIC: GAME 0x5053d0
-// $E54
+// $E53
 
 // SYNTHETIC: GAME 0x5053f0
-// $E53
+// $E52
