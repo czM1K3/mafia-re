@@ -2188,13 +2188,17 @@ void C_railway::GameInit()
     // The original's slip: sizeof(colls) is the pointer's, so only the first 4 bytes are cleared (PS2 the same)
     memset(colls, 0, sizeof(colls));
     colls[0].type = DYNCOLL_OBB;
-    colls[0].frame = frame;
+    tDynamicCollObject *body = colls;
+    body->frame = frame;
     colls[0].owner = this;
     // STRING: GAME 0x63489c
-    coll_frame = frame->FindChildFrame("DUMMY_COL", ENUMF_DUMMY);
+    I3D_frame *const dummy = frame->FindChildFrame("DUMMY_COL", ENUMF_DUMMY);
+    coll_frame = dummy;
     S_vector world_scale;
     I3D_bvolume volume;
-    if (!coll_frame)
+    I3D_bbox box;
+    float radius;
+    if (!dummy)
     {
         frame->GetHRBoundVolume(volume);
         colls[0].bbox = volume.bbox;
@@ -2202,11 +2206,6 @@ void C_railway::GameInit()
         float mx = Max(world_scale.x, Max(world_scale.y, world_scale.z));
         ((I3D_bsphere &)colls[0].bsphere).radius = mx * volume.bsphere.radius;
         ((I3D_bsphere &)colls[0].bsphere).pos = volume.bsphere.pos * frame->GetMatrix();
-        colls[0].matrix = (S_matrix *)&frame->GetMatrix();
-        const S_matrix &matrix = *colls[0].matrix;
-        S_matrix &inverse = inv_matrices[0];
-        inverse = matrix;
-        inverse.Invert();
     }
     else
     {
@@ -2216,17 +2215,31 @@ void C_railway::GameInit()
         coll_matrix(1) /= coll_frame->GetWorldScale().y;
         coll_matrix(2) /= coll_frame->GetWorldScale().z;
         inv_matrices[0] = coll_matrix;
-        inv_matrices[0].Invert();
-        I3D_bbox box = ((I3D_dummy *)coll_frame)->bbox;
+        S_matrix &basis = inv_matrices[0];
+        basis.Invert();
+        box = ((I3D_dummy *)coll_frame)->bbox;
         const S_vector ext_scale = coll_frame->GetWorldScale();
         S_vector ext;
         ext = ext_scale * (box.max - box.min);
         // The box diagonal adds X and Y before Z (0x48b1c8, 0x48b1d2).
-        float radius = ext.MagnitudeXYZ() * .5f;
+        radius = ext.MagnitudeXYZ() * .5f;
         S_vector scale_min;
         scale_min = coll_frame->GetWorldScale();
         box.min *= scale_min;
         box.max *= coll_frame->GetWorldScale();
+    }
+
+    // Finish the root or dummy collision separately. Keep the original frame choice
+    // across the scale queries and reload the collision array after GetMatrix (0x48af2c).
+    if (!dummy)
+    {
+        (body = colls)->matrix = (S_matrix *)&frame->GetMatrix();
+        inv_matrices[0] = *colls[0].matrix;
+        S_matrix &inverse = inv_matrices[0];
+        inverse.Invert();
+    }
+    else
+    {
         ((I3D_bsphere &)colls[0].bsphere).radius = radius;
         colls[0].bbox = box;
         ((I3D_bsphere &)colls[0].bsphere).pos = coll_frame->GetWorldPos();
