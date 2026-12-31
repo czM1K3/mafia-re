@@ -7,8 +7,10 @@ build/run without changing the game's install:
 - the game's files: hard links to the big ones (the archives, the videos, the sounds folder), copies of the rest, so
   what the game writes (log.txt, the saved games) stays in build/run. Nothing is ever written through a link: a file
   the tool replaces is deleted first.
-- the retail rw_data.dll (target/rw_data.dll), since Steam's prefers loose files over the archives. With
-  --rebuilt-dlls the vc6 build's LS3DF.dll, IJoy.dll and rw_data.dll instead of the originals.
+- the vc6 build's LS3DF.dll, IJoy.dll and rw_data.dll: the game needs the widescreen fix's part of the engine
+  (common/fusionfix.h). With --orig the originals, the retail rw_data.dll (target/rw_data.dll) among them, since
+  Steam's prefers loose files over the archives.
+- game/Mafia.FusionFix.ini, the widescreen fix's settings, unless the folder has one already.
 - the two archives Steam lacks, a0.dta and ab.dta, extracted from the third CD's image (--cd3, needed once). They have
   to be in the folder: InitSystem opens every archive there and looks on the drives only for a1.dta.
 - the CD the CD check looks for, \\MafiaGame\\a1.dta at the root of some drive: the first CD's image mounted (--cd1;
@@ -46,6 +48,7 @@ ARCHIVES = ["a0.dta", "a1.dta", "a2.dta", "a3.dta", "a4.dta", "a5.dta", "a6.dta"
 CD3_ARCHIVES = ["a0.dta", "ab.dta"]
 # Placed by the tool, not taken from the install (an IDA database of someone's isn't the game's either)
 NOT_FROM_INSTALL = {"game.exe", "log.txt", "rw_data.dll", "ls3df.dll", "ijoy.dll"}
+FIX_SETTINGS = REPO / "game" / "Mafia.FusionFix.ini"
 REBUILT_DLLS = {"LS3DF.dll": "ls3df", "IJoy.dll": "ijoy", "rw_data.dll": "rw_data"}
 # Where a 32-bit program without a manifest reads HKLM\Software\Illusion Softworks\Mafia: the 32-bit view, or UAC's
 # virtual store when the setup that wrote it wasn't elevated
@@ -195,8 +198,7 @@ def main():
     ap.add_argument("--cd3", type=Path, help="the third CD's image, for a0.dta and ab.dta")
     ap.add_argument("--cd1", type=Path, help="the first CD's image, mounted for the CD check")
     ap.add_argument("--orig", action="store_true", help="run the original (target/Game.orig.exe)")
-    ap.add_argument("--rebuilt-dlls", action="store_true", help="the vc6 build's LS3DF, IJoy and rw_data")
-    ap.add_argument("--no-build", action="store_true", help="run the vc6 build's Game.exe as it is")
+    ap.add_argument("--no-build", action="store_true", help="run the vc6 build's Game.exe and DLLs as they are")
     ap.add_argument("--no-run", action="store_true", help="only set the folder up")
     ap.add_argument("--setup", action="store_true", help="run the 1.2 setup in the folder")
     ap.add_argument("--eject", action="store_true", help="dismount the CD's image, remove the subst")
@@ -219,9 +221,15 @@ def main():
             subprocess.run([seven_zip(), "e", "-y", f"-o{RUN}", str(args.cd3)] + [f"MafiaGame\\{n}" for n in missing],
                            check=True, stdout=subprocess.DEVNULL)
 
-    # The DLLs, every time, so the choice of --rebuilt-dlls doesn't stick
+    if not args.orig and not args.setup and not args.no_build:
+        build = subprocess.run(["cmake", "--build", "--preset", "vc6", "--target", "game", *REBUILT_DLLS.values()],
+                               cwd=REPO, capture_output=True, text=True, errors="replace")
+        if build.returncode:
+            sys.exit(build.stdout + build.stderr)
+
+    # The DLLs, every time, so the choice of --orig doesn't stick
     for name, folder in REBUILT_DLLS.items():
-        if args.rebuilt_dlls:
+        if not args.orig:
             src = REPO / "build" / "vc6" / folder / name
         elif name == "rw_data.dll":
             src = REPO / "target" / name
@@ -233,6 +241,8 @@ def main():
         if not src or not src.exists():
             sys.exit(f"no {name} to put into {RUN}")
         place(src, RUN / name, link=False)
+    if not (RUN / FIX_SETTINGS.name).exists():
+        place(FIX_SETTINGS, RUN / FIX_SETTINGS.name, link=False)
 
     missing = [n for n in ARCHIVES if not find(RUN, n)]
     letter = cd_drive(RUN, args.cd1)
@@ -251,11 +261,6 @@ def main():
         if missing:
             print("warning: the original stops with error #3075 without every archive")
     else:
-        if not args.no_build:
-            build = subprocess.run(["cmake", "--build", "--preset", "vc6", "--target", "game"], cwd=REPO,
-                                   capture_output=True, text=True, errors="replace")
-            if build.returncode:
-                sys.exit(build.stdout + build.stderr)
         exe = REPO / "build" / "vc6" / "game" / "Game.exe"
     place(exe, RUN / "Game.exe", link=False)
     if args.no_run:

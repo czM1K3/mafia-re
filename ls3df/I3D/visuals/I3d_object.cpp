@@ -7,6 +7,8 @@
 #include "I3D/render/render.h"
 #include "I3D/render/VBManager.h"
 #include "IGraph/IGraph.h"
+#include "IGraph/Window.h"
+#include "I3D/render/Water.h"
 
 // FUNCTION: LS3DF 0x100367b0
 // FUNCTION: LS3DF11 0x10035510
@@ -891,7 +893,7 @@ void I3D_object::m_RenderFGroup(RENDER_FG_HELP_STRUCT *h)
             setNewColorOp(m_Modulate2X);
             setNewColorOp1(D3DTOP_DISABLE);
             setNewAlphaState(ALPHASTATE_NONE);
-            m_pD3DDevice8->SetTexture(0, NULL);
+            SetStageTexture(0, NULL);
         } else {
             if (h->env_texture) {
                 if (h->texture) {
@@ -916,7 +918,7 @@ void I3D_object::m_RenderFGroup(RENDER_FG_HELP_STRUCT *h)
                         dbgPrintf("renderObject() - Undefined environment blend type: %i !!",
                             (mat->flags & MATF_ENVMAP_BLEND) >> MATF_ENVMAP_BLEND_SHIFT);
                     }
-                    m_pD3DDevice8->SetTexture(1, h->env_texture->m_pD3DTexture8);
+                    SetStageTexture(1, h->env_texture->m_pD3DTexture8);
                 } else {
                     switch ((mat->flags & MATF_ENVMAP_BLEND) >> MATF_ENVMAP_BLEND_SHIFT) {
                     case ENVBLEND_FACTOR:
@@ -939,7 +941,7 @@ void I3D_object::m_RenderFGroup(RENDER_FG_HELP_STRUCT *h)
                         dbgPrintf("renderObject() - Undefined environment blend type: %i !!",
                             (mat->flags & MATF_ENVMAP_BLEND) >> MATF_ENVMAP_BLEND_SHIFT);
                     }
-                    m_pD3DDevice8->SetTexture(0, h->env_texture->m_pD3DTexture8);
+                    SetStageTexture(0, h->env_texture->m_pD3DTexture8);
                     m_pD3DDevice8->SetTextureStageState(0, D3DTSS_TEXCOORDINDEX, 1);
                     setNewColorOp1(D3DTOP_DISABLE);
                     reset = 1;
@@ -971,10 +973,10 @@ void I3D_object::m_RenderFGroup(RENDER_FG_HELP_STRUCT *h)
             setNewCullState(mat->flags & MATF_TWO_SIDED ? D3DCULL_NONE : D3DCULL_CCW);
             if (h->texture) {
                 setNewColorOp(m_Modulate2X);
-                m_pD3DDevice8->SetTexture(0, h->texture->m_pD3DTexture8);
+                SetStageTexture(0, h->texture->m_pD3DTexture8);
             } else if (!h->env_texture) {
                 setNewColorOp(m_Modulate2X);
-                m_pD3DDevice8->SetTexture(0, NULL);
+                SetStageTexture(0, NULL);
             }
         }
         if (m_HardwareCaps & HWCAPS_HWTL)
@@ -982,7 +984,7 @@ void I3D_object::m_RenderFGroup(RENDER_FG_HELP_STRUCT *h)
         SetVertexFormat(l->vb.buffer->vertex_format);
         m_pD3DDevice8->SetStreamSource(0, vb, l->vb.buffer->stride);
         m_pD3DDevice8->SetIndices(fg->ib.ib, l->vb.base);
-        m_pD3DDevice8->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, num_verts, fg->ib.base, fg->num_faces);
+        DrawVisualTriangles(num_verts, fg->ib.base, fg->num_faces);
     } else {
         setNewColorOp1(D3DTOP_DISABLE);
         int base = l->vb.base;
@@ -992,7 +994,7 @@ void I3D_object::m_RenderFGroup(RENDER_FG_HELP_STRUCT *h)
         if (!mat) {
             setNewColorOp(m_Modulate2X);
             setNewAlphaState(ALPHASTATE_NONE);
-            m_pD3DDevice8->SetTexture(0, NULL);
+            SetStageTexture(0, NULL);
         } else {
             if (mat->flags & MATF_ADDRESS_U_CLAMP) {
                 m_pD3DDevice8->SetTextureStageState(0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
@@ -1019,7 +1021,7 @@ void I3D_object::m_RenderFGroup(RENDER_FG_HELP_STRUCT *h)
             setNewCullState(mat->flags & MATF_TWO_SIDED ? D3DCULL_NONE : D3DCULL_CCW);
             if (h->texture) {
                 setNewColorOp(m_Modulate2X);
-                m_pD3DDevice8->SetTexture(0, h->texture->m_pD3DTexture8);
+                SetStageTexture(0, h->texture->m_pD3DTexture8);
             } else if (h->env_texture &&
                     (!(m_ProblemFlags & PROBLEM_NO_BLENDFACTORALPHA) ||
                         (mat->flags & MATF_ENVMAP_BLEND) != MATF_ENVBLEND_FACTOR) &&
@@ -1047,7 +1049,7 @@ void I3D_object::m_RenderFGroup(RENDER_FG_HELP_STRUCT *h)
                     dbgPrintf("renderObject() - Undefined environment blend type: %i !!",
                         (mat->flags & MATF_ENVMAP_BLEND) >> MATF_ENVMAP_BLEND_SHIFT);
                 }
-                m_pD3DDevice8->SetTexture(0, h->env_texture->m_pD3DTexture8);
+                SetStageTexture(0, h->env_texture->m_pD3DTexture8);
                 m_pD3DDevice8->SetTextureStageState(0, D3DTSS_TEXCOORDINDEX, 1);
                 reset |= 1;
             } else {
@@ -1055,13 +1057,13 @@ void I3D_object::m_RenderFGroup(RENDER_FG_HELP_STRUCT *h)
                     m_CurrColorOp = m_Modulate2X;
                     m_pD3DDevice8->SetTextureStageState(0, D3DTSS_COLOROP, m_Modulate2X);
                 }
-                m_pD3DDevice8->SetTexture(0, NULL);
+                SetStageTexture(0, NULL);
             }
         }
         SetVertexFormat(buffer->vertex_format);
         m_pD3DDevice8->SetStreamSource(0, vb, buffer->stride);
         m_pD3DDevice8->SetIndices(fg->ib.ib, base);
-        m_pD3DDevice8->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, num_verts, fg->ib.base, fg->num_faces);
+        DrawVisualTriangles(num_verts, fg->ib.base, fg->num_faces);
         if (h->env_texture && !(reset & 1) && (mat->flags & MATF_ENVMAP_BLEND) > MATF_ENVBLEND_ALPHA) {
             // The environment map as a second pass
             m_pD3DDevice8->SetRenderState(D3DRS_ZFUNC, D3DCMP_EQUAL);
@@ -1080,10 +1082,10 @@ void I3D_object::m_RenderFGroup(RENDER_FG_HELP_STRUCT *h)
                 dbgPrintf("renderObject() - Undefined environment blend type: %i !!",
                     (mat->flags & MATF_ENVMAP_BLEND) >> MATF_ENVMAP_BLEND_SHIFT);
             }
-            m_pD3DDevice8->SetTexture(0, h->env_texture->m_pD3DTexture8);
+            SetStageTexture(0, h->env_texture->m_pD3DTexture8);
             m_pD3DDevice8->SetTextureStageState(0, D3DTSS_TEXCOORDINDEX, 1);
             reset |= 1;
-            m_pD3DDevice8->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, num_verts, fg->ib.base, fg->num_faces);
+            DrawVisualTriangles(num_verts, fg->ib.base, fg->num_faces);
             m_pD3DDevice8->SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
         }
         if (m_CurrFogState == TRUE) {
@@ -1103,7 +1105,7 @@ void I3D_object::m_RenderFGroup(RENDER_FG_HELP_STRUCT *h)
                 SwapBytes(v + TLV_DIFFUSE_ALPHA, v + TLV_FOG, sizeof(TLVERTEX), (ushort *)faces, fg->num_faces, 0);
             fg->UnlockFaces();
             buffer->m_Unlock();
-            m_pD3DDevice8->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, num_verts, fg->ib.base, fg->num_faces);
+            DrawVisualTriangles(num_verts, fg->ib.base, fg->num_faces);
             faces = fg->GetFaces();
             v = buffer->m_Lock(base, BUFFER_LOCK_FLAGS);
             if (buffer->vertex_format == VF_TLVERTEX2)
@@ -1135,4 +1137,3 @@ void I3D_object::LoadImage()
     if (m)
         m->Release();
 }
-

@@ -316,6 +316,9 @@ private:
     uchar *mission_name;
 
 public:
+    // Lays the screen out for the proportions of the mission's picture (the widescreen fix's)
+    void ArrangePicture(const char *name);
+
     // The menus' screen scale too
     GM_LoadProgress(uint title, float mission_part, uchar *mission_name);
 

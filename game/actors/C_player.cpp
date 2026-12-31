@@ -14,8 +14,11 @@
 #include "ai/jp_ai_entity.h"
 #include "ai/jp_ai_main.h"
 #include "camera/g_camera.h"
+#include "camera/free_camera.h"
 #include "collision/g_colls.h"
 #include "g_material.h"
+#include "input/pad.h"
+#include "fusionfix.h"
 #include "mission/Mission.h"
 #include "mission/game.h"
 #include "ui/g_indicators.h"
@@ -27,6 +30,9 @@
 #include "I3D_cache.h"
 
 extern S_fire_action _fire_action_aimed_[];
+
+// ToggleCrouch: the crouch the player asked for, and a press the game hasn't acted on yet
+static bool crouch_wanted, crouch_pressed;
 
 // The petrol pump's two choices in the item pick-up menu, the text database's (the names are ours)
 #define TEXT_PUMP_LEAVE_CAR 0x7d5
@@ -197,6 +203,41 @@ void C_player::Death()
 // FUNCTION: GAME 0x58f4b0
 void C_player::AI_walk(uint time, float *values, float *pressed)
 {
+    float walk_values[NUM_CONTROLS], walk_pressed[NUM_CONTROLS];
+    memcpy(walk_values, values, sizeof(walk_values));
+    memcpy(walk_pressed, pressed, sizeof(walk_pressed));
+    bool steered = free_camera.Steer(this, time, walk_values, walk_pressed);
+    if (!LS3DGetFusion()->settings.toggle_crouch)
+    {
+        crouch_wanted = crouch_pressed = false;
+        WalkControls(time, walk_values, walk_pressed);
+    }
+    else
+    {
+        // The game ended the crouch. Every menu does that too, but a held key would crouch again after it
+        if (!pad.TakeMenuShown() && !crouching)
+            crouch_wanted = false;
+        if (pressed[CTRL_CROUCH] != 0.0f || pressed[CTRL_CROUCH + CTRL_SECONDARY] != 0.0f)
+            crouch_pressed = true;
+        else if (values[CTRL_CROUCH] <= .25f && values[CTRL_CROUCH + CTRL_SECONDARY] <= .25f)
+            crouch_pressed = false;
+        bool crouch = crouch_wanted != crouch_pressed;
+        walk_values[CTRL_CROUCH] = crouch ? 1.0f : 0.0f;
+        walk_values[CTRL_CROUCH + CTRL_SECONDARY] = 0.0f;
+        WalkControls(time, walk_values, walk_pressed);
+        // A press that came too early, in a jump for example, counts for as long as the key stays down
+        if (!crouch || crouching)
+        {
+            crouch_wanted = crouch;
+            crouch_pressed = false;
+        }
+    }
+    if (steered)
+        free_camera.EndSteer(this);
+}
+
+void C_player::WalkControls(uint time, float *values, float *pressed)
+{
     if (use_timer.Tick(time))
     {
         S_vector d = frame->GetWorldDir();
@@ -230,6 +271,8 @@ void C_player::AI_walk(uint time, float *values, float *pressed)
     bool walk = !always_run;
     if (values[CTRL_WALK] > .25f || values[CTRL_WALK + CTRL_SECONDARY] > .25f)
         walk = !walk;
+    if (pad.stick_walk)
+        walk = true;
     bool forward = values[CTRL_FORWARD] > .25f || values[CTRL_FORWARD + CTRL_SECONDARY] > .25f;
     bool backward = values[CTRL_BACKWARD] > .25f || values[CTRL_BACKWARD + CTRL_SECONDARY] > .25f;
     bool left = values[CTRL_LEFT] > .25f || values[CTRL_LEFT + CTRL_SECONDARY] > .25f;
@@ -318,7 +361,11 @@ void C_player::AI_walk(uint time, float *values, float *pressed)
     Do_Breath();
 
     // The mouse: up and down the tilt, sideways the turn
-    float y = settings.aiming_sensitivity_y * values[CTRL_AIM + CTRL_SECONDARY];
+    float dt = time * .001f;
+    float stick_dt = dt < .083f ? dt : .083f;
+    float y = settings.aiming_sensitivity_y * pad.look.mouse_y + pad.look.stick_y * stick_dt / PI;
+    if (free_camera.IsSteering())
+        y = 0.0f;
     if (settings.mouse_inverted)
         y *= -1.0f;
     if (act_mission->GetGame()->GetCamera().mode == CAMERA_CP_SNIPER)
@@ -328,8 +375,9 @@ void C_player::AI_walk(uint time, float *values, float *pressed)
         tilt = .85f;
     else if (tilt < .1f)
         tilt = .1f;
-    float dt = time * .001f;
-    float x = settings.aiming_sensitivity_x * values[CTRL_AIM] * 5.0f;
+    float x = settings.aiming_sensitivity_x * pad.look.mouse_x * 5.0f + pad.look.stick_x * stick_dt;
+    if (free_camera.IsSteering())
+        x = free_camera.GetTurn();
     if (act_mission->GetGame()->GetCamera().GetMode() == CAMERA_CP_SNIPER)
         x *= .05f;
     bool turning = anim_id == ANIM_LEFT1 || anim_id == ANIM_RIGHT1;
@@ -1181,6 +1229,8 @@ void C_player::Update(uint time)
 // FUNCTION: GAME 0x594060
 void C_player::GameInit()
 {
+    crouch_wanted = crouch_pressed = false;
+    free_camera.Reset();
     primary_controls = 0xffff;
     turn_last = 0.0f;
     turn_pending = 0.0f;
@@ -1583,6 +1633,7 @@ void C_player::IndicatorSetAimed()
 // FUNCTION: GAME 0x595390
 void C_player::ShootDeAimed(S_item_def *weapon)
 {
+    pad.Vibrate(VIBRATION_SHOT);
     aim_time = 3000;
     float r = weapon->recoil;
     if (act_mission->GetGame()->GetCamera().GetMode() == CAMERA_CP_SNIPER)

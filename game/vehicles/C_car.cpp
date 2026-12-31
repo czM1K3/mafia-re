@@ -26,6 +26,7 @@
 #include "g_material.h"
 #include "I3D_cache.h"
 #include "input/C_ff_manager.h"
+#include "input/pad.h"
 #include "mission/C_effects.h"
 #include "mission/C_recorder.h"
 #include "mission/Mission.h"
@@ -1325,6 +1326,32 @@ void C_car::AI(uint time)
     car_dropouts = &dropouts;
 }
 
+// The pad's vibration for the player's car: a collision since the last tick, and the back wheels slipping, every 200 ms
+static bool impact_vibration;
+
+void C_car::VibratePad(uint time)
+{
+    static int slip_wait = 0;
+    if (!driven_by_player || !v_seats.size() || !v_seats[0].owner)
+        return;
+    if (impact_vibration)
+        pad.Vibrate(VIBRATION_IMPACT);
+    impact_vibration = false;
+    if (slip_wait > 0)
+        slip_wait -= time;
+    if (slip_wait > 0 || GetSpeed() <= 1.0f || num_wheels <= 3)
+        return;
+    for (int i = 2; i < 4; i++)
+    {
+        if (fabs(wheels[i]->slip_sin) > .15f && wheels[i]->flags & WHEELF_COLLISION)
+        {
+            slip_wait = 200;
+            pad.Vibrate(VIBRATION_SLIP);
+            break;
+        }
+    }
+}
+
 // FUNCTION: GAME 0x41fac0
 void C_car::Update(uint time)
 {
@@ -1340,6 +1367,7 @@ void C_car::Update(uint time)
     }
     if (time > CAR_MAX_STEP)
         time = CAR_MAX_STEP;
+    VibratePad(time);
     detail_flags &= ~(VEHDETAIL_AXLES | VEHDETAIL_STEERING_WHEEL | VEHDETAIL_ROTATION_WHEELS | VEHDETAIL_DOWNFORCE |
                       VEHDETAIL_SLAIF | VEHDETAIL_LIGHTS | VEHDETAIL_PROJECTORS | VEHDETAIL_PARTICLES |
                       VEHDETAIL_WHEEL_RAYS | VEHDETAIL_PROJECTOR_LIGHTS | VEHDETAIL_DAMAGE | VEHDETAIL_DEFORM);
@@ -2846,6 +2874,8 @@ void C_car::Was_Collision(const void *context, const S_vector &impulse, const S_
 {
     C_car *car = (C_car *)context;
     float power = impulse.Magnitude() / car->GetMass();
+    if (car->driven_by_player && power > 4.0f)
+        impact_vibration = true;
     const g_collision_header *coll = (const g_collision_header *)other_coll;
     int material = 0;
     if (coll)

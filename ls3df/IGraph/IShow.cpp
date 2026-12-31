@@ -22,6 +22,7 @@
 #include "IGraph/vorbisfile.h"
 #include "ISound/ISound.h"
 #include "rw_data.h"
+#include "fusionfix.h"
 
 #include <streams.h>
 
@@ -1113,7 +1114,8 @@ LS3D_RESULT IShow::RenderVideoUntilKeyPressOrEnd()
     while (GetEvent() != ISHOW_EVENT_STOPPED) {
         pGlobalIGraph->ProcessWinMessages();
         pGlobalIGraph->UpdateKeyboardData();
-        if (pGlobalIGraph->ReadKey()) {
+        // Any key ends the video, and the pad's buttons for it
+        if (pGlobalIGraph->ReadKey() || LS3DGetFusion()->movie_skip && LS3DGetFusion()->movie_skip()) {
             Stop();
             break;
         }

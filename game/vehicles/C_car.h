@@ -599,6 +599,8 @@ public:
     static void Call_Collision1(const void *context, const void *other, const S_vector &v1, const S_vector &v2,
         const S_vector &v3);
     static bool Actor_Filter(const void *context, const void *other, bool &b);
+    // The pad's vibration for the player's car (the name is ours)
+    void VibratePad(uint time);
     static void Was_Collision(const void *context, const S_vector &impulse, const S_vector &v2, const S_vector &point,
         float f, const S_vector &rel_vel, const void *other_actor, const void *other_coll, bool b);
     static void Deform_Vehicle_Part(const void *context, I3D_frame *frm, uint flags, const S_vector &v1,

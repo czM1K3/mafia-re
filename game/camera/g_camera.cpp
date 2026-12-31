@@ -25,12 +25,14 @@
 #include "I3D/I3d_math.h"
 #include "vc6_inlining.h"
 #include "camera/g_camera.h"
+#include "camera/free_camera.h"
 
 #include "actors/C_human.h"
 #include "actors/C_player.h"
 #include "ai/pathweb.h"
 #include "collision/g_colls.h"
 #include "input/controls.h"
+#include "input/pad.h"
 #include "mission/Mission.h"
 #include "ui/g_indicators.h"
 #include "ui/g_loadsave.h"
@@ -375,6 +377,13 @@ void G_Camera::LezeDoToyoty(bool on)
 // S_vector constructors affect when camera coordinates round to single precision.
 // FUNCTION: GAME 0x5ed4c0
 void G_Camera::Tick(uint time)
+{
+    free_camera.BeginTick(*this, time);
+    TickView(time);
+    free_camera.EndTick(*this);
+}
+
+void G_Camera::TickView(uint time)
 {
     // The car and on-foot cases share two vectors. In dialogue mode dir holds the weighted target.
     S_vector dir;
@@ -1067,6 +1076,8 @@ void G_Camera::Tick(uint time)
 void G_Camera::WantPosCar(const S_vector &target, const S_vector &look)
 {
     S_vector dir = look;
+    // Round the car where the player turned the view
+    free_camera.GetCarLook(*this, look, dir);
     if (dir.y < -5.0f)
         dir *= -5.0f / dir.y;
     // Assigned, not initialized: the original computes it into a temporary and copies it (PS2 the same)
@@ -1083,7 +1094,7 @@ void G_Camera::WantPosCar(const S_vector &target, const S_vector &look)
         right.Normalize();
         S_vector up;
         up = right.Cross(dir);
-        FreeLookBase(controls.GetValue(CTRL_AIM, 0), controls.GetValue(CTRL_AIM + CTRL_SECONDARY, 0), dir, up, right);
+        FreeLookBase(dir, up, right);
     }
     else
         camera->SetDir(dir, 0.0f);
@@ -1096,6 +1107,8 @@ void G_Camera::WantPosCar(const S_vector &target, const S_vector &look)
 // FUNCTION: GAME 0x5f2580
 void G_Camera::WantPos(const S_vector &target, const S_vector &pos, const S_vector &look, float time)
 {
+    S_vector free_pos, free_dir;
+    bool free_view = free_camera.GetFootView(*this, target, pos, look, time, free_pos, free_dir);
     S_vector mid = pos + look * 2.0f;
     float dist = 1.0f;
     mid *= 0.5f;
@@ -1134,6 +1147,11 @@ void G_Camera::WantPos(const S_vector &target, const S_vector &pos, const S_vect
         // p[CAMV_DIR_FILTER])
         dist = dist * dist * p[CAMV_DIR_FILTER] + oldDist * (1.0f - p[CAMV_DIR_FILTER]);
     }
+    if (free_view)
+    {
+        cam_pos = free_pos - target;
+        dir = free_dir;
+    }
     if (!frozen)
     {
         if (swing)
@@ -1167,7 +1185,7 @@ void G_Camera::WantPos(const S_vector &target, const S_vector &pos, const S_vect
             S_vector side(d.x, 1.0f, d.z);
             camera->SetPos(pp);
             if (free_look)
-                FreeLook(controls.GetValue(CTRL_AIM, 0), controls.GetValue(CTRL_AIM + CTRL_SECONDARY, 0));
+                FreeLook();
             else
                 camera->SetDir(dir, 0.0f);
             camera->Update();
@@ -1313,30 +1331,26 @@ void G_Camera::EnableFreeLook(bool on, bool behind)
 // in ebp, this spilled), z's square first under the sqrt (VC6 computes the left term last), and the last two products
 // in double (with (float) casts on sin and cos the last one doesn't pop r)
 // FUNCTION: GAME 0x5f3520
-void G_Camera::FreeLook(float x, float y)
+void G_Camera::FreeLook()
 {
-    int dx = (int)(mafiaLoadSave.GetSettings().aiming_sensitivity_x * x * 800.0f);
-    int dy;
+    // Radians, the mouse's 800 steps of pi / 500 a unit and the stick's angle of this frame
+    S_pad_look moved = pad.TakeLook();
+    float dx = mafiaLoadSave.GetSettings().aiming_sensitivity_x * moved.mouse_x * 800.0f * PI / 500.0f +
+        moved.stick_x * free_camera.GetTime();
+    float dy = mafiaLoadSave.GetSettings().aiming_sensitivity_y * moved.mouse_y * 800.0f * PI / 500.0f +
+        moved.stick_y * free_camera.GetTime();
     if (mafiaLoadSave.GetSettings().mouse_inverted)
-        dy = (int)(mafiaLoadSave.GetSettings().aiming_sensitivity_y * y * -800.0f);
-    else
-        dy = (int)(mafiaLoadSave.GetSettings().aiming_sensitivity_y * y * 800.0f);
-    if (dx || dy)
+        dy = -dy;
+    if (dx != 0.0f || dy != 0.0f)
     {
         S_vector dir = camera->GetDir();
         S_vector new_dir = dir;
         float r = (float)sqrt(dir.z * dir.z + dir.x * dir.x);
-        float a = (float)atan2(-dir.x, dir.z);
-        if (dx)
-            a -= dx * PI / 500.0f;
-        if (dy)
+        float a = (float)atan2(-dir.x, dir.z) - dx;
+        if (dy != 0.0f)
         {
-            float b = (float)atan2(dir.y, r);
-            b -= dy * PI / 500.0f;
-            if (b > PI)
-                b -= PI / 2.0f;
-            // Just short of straight up and down: the original's constant (1.5676548f) is this product folded (PI *
-            // 0.499f folds to it too; PS2 has the literal)
+            float b = (float)atan2(dir.y, r) - dy;
+            // Just short of straight up and down
             b = Max(-(PI / 2 * 0.998f), Min(PI / 2 * 0.998f, b));
             new_dir.y = (float)sin(b);
             r = (float)cos(b);
@@ -1352,53 +1366,22 @@ void G_Camera::FreeLook(float x, float y)
 // runs: the yaw kept within 0 to 2 pi, the pitch within +-1.5 (PS2 name; PS2's turns by 3 x and 2 y, without the
 // profile's sensitivities and the inverted mouse). up and right are unused, on PS2 too.
 // FUNCTION: GAME 0x5f3810
-void G_Camera::FreeLookBase(float x, float y, S_vector &dir, S_vector &up, S_vector &right)
+void G_Camera::FreeLookBase(S_vector &dir, S_vector &up, S_vector &right)
 {
     if (!(mafiaIndicators.GetShowFlags() & INDF_MENU))
     {
-        // PS2's factor order; any order compiles alike. Each branch's update is hoisted above the branch.
-        if (x < 0.0f)
-        {
-            freeLookX -= 3.0f * x * mafiaLoadSave.GetSettings().aiming_sensitivity_x;
-            if (freeLookX > 2 * PI)
-                freeLookX -= 2 * PI;
-        }
-        else
-        {
-            freeLookX -= 3.0f * x * mafiaLoadSave.GetSettings().aiming_sensitivity_x;
-            if (freeLookX < 0.0f)
-                freeLookX += 2 * PI;
-        }
+        // The mouse's moves times the profile's sensitivities, and the stick's angles of this frame
+        S_pad_look moved = pad.TakeLook();
+        float x = 3.0f * moved.mouse_x * mafiaLoadSave.GetSettings().aiming_sensitivity_x +
+            moved.stick_x * free_camera.GetTime();
+        float y = 2.0f * moved.mouse_y * mafiaLoadSave.GetSettings().aiming_sensitivity_y +
+            moved.stick_y * free_camera.GetTime();
         if (mafiaLoadSave.GetSettings().mouse_inverted)
-        {
-            if (y > 0.0f)
-            {
-                freeLookZ += 2.0f * y * mafiaLoadSave.GetSettings().aiming_sensitivity_y;
-                if (freeLookZ > 1.5f)
-                    freeLookZ = 1.5f;
-            }
-            else
-            {
-                freeLookZ += 2.0f * y * mafiaLoadSave.GetSettings().aiming_sensitivity_y;
-                if (freeLookZ < -1.5f)
-                    freeLookZ = -1.5f;
-            }
-        }
-        else
-        {
-            if (y < 0.0f)
-            {
-                freeLookZ -= 2.0f * y * mafiaLoadSave.GetSettings().aiming_sensitivity_y;
-                if (freeLookZ > 1.5f)
-                    freeLookZ = 1.5f;
-            }
-            else
-            {
-                freeLookZ -= 2.0f * y * mafiaLoadSave.GetSettings().aiming_sensitivity_y;
-                if (freeLookZ < -1.5f)
-                    freeLookZ = -1.5f;
-            }
-        }
+            y = -y;
+        freeLookX = (float)fmod(freeLookX - x, 2 * PI);
+        if (freeLookX < 0.0f)
+            freeLookX += 2 * PI;
+        freeLookZ = Max(-1.5f, Min(1.5f, freeLookZ - y));
     }
     float yaw = (float)atan2(dir.x, dir.z) - freeLookX;
     float pitch = (float)asin(dir.y) + freeLookZ;

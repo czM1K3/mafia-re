@@ -18,6 +18,7 @@
 #include "I3D/render/VBManager.h"
 #include "I3D/render/render.h"
 #include "IGraph/IGraph.h"
+#include "IGraph/Window.h"
 #include "ISound/ISound.h"
 #include "ISound/eax.h"
 #include <vector>
@@ -1373,7 +1374,9 @@ void I3D_scene::SetWeatherSystemParam(WS_PARAM param, uint value)
         }
     } break;
     case 1:
-        if (WSComplVBStr.vb) {
+        // The buffer is for the largest effect drawn yet; drawing a larger one writes its colors. The original writes
+        // them past the buffer's end here.
+        if (WSComplVBStr.vb && ws_count <= MaxWECnt) {
             uint color, color_2;
             if (m_ProblemFlags & PROBLEM_NO_MODULATE2X) {
                 DoubleColors(ws_color, ws_color_2, color, color_2);
@@ -1742,9 +1745,9 @@ void I3D_scene::m_RenderWeatherSystem()
     setNewAlphaState(ALPHASTATE_BLEND);
     setNewBlendState(BLENDSTATE_ALPHA);
     if (ws_flags & WSF_SNOW && pSnowTexture)
-        m_pD3DDevice8->SetTexture(0, pSnowTexture->m_pD3DTexture8);
+        SetStageTexture(0, pSnowTexture->m_pD3DTexture8);
     else
-        m_pD3DDevice8->SetTexture(0, NULL);
+        SetStageTexture(0, NULL);
     m_pD3DDevice8->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
     setNewCullState(D3DCULL_NONE);
     pGlobalIGraph->SetWorldMatrix(IdentityMatrix);

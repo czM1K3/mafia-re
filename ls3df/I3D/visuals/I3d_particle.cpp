@@ -24,6 +24,7 @@
 #include "I3D/render/VBManager.h"
 #include "I3D/render/IBManager.h"
 #include "IGraph/IGraph.h"
+#include "IGraph/Window.h"
 #include "I3D/I3D.h"
 #include <string.h>
 
@@ -293,7 +294,7 @@ void I3D_particle_element_render::m_RenderFGroup(RENDER_FG_HELP_STRUCT *h)
     int zwrite = 0;
     if (!mat) {
         setNewAlphaState(ALPHASTATE_NONE);
-        m_pD3DDevice8->SetTexture(0, NULL);
+        SetStageTexture(0, NULL);
     } else {
         // The same statements in both branches, as in the particles' m_RenderFGroup: written once before the test,
         // they change the whole function
@@ -309,9 +310,9 @@ void I3D_particle_element_render::m_RenderFGroup(RENDER_FG_HELP_STRUCT *h)
             setNewBlendState(BLENDSTATE_ADD_ALPHA);
         }
         if (h->texture)
-            m_pD3DDevice8->SetTexture(0, h->texture->m_pD3DTexture8);
+            SetStageTexture(0, h->texture->m_pD3DTexture8);
         else
-            m_pD3DDevice8->SetTexture(0, NULL);
+            SetStageTexture(0, NULL);
     }
     pGlobalIGraph->SetWorldMatrix(IdentityMatrix);
     SetVertexFormat(VF_LVERTEX);
@@ -1282,7 +1283,7 @@ void I3D_part_element_base::m_RenderFGroup(RENDER_FG_HELP_STRUCT *h)
             setNewBlendState(BLENDSTATE_ALPHA);
         } else
             setNewAlphaState(ALPHASTATE_NONE);
-        m_pD3DDevice8->SetTexture(0, NULL);
+        SetStageTexture(0, NULL);
     } else {
         if (part_flags & PARTF_OPAQUE && fade * transparency >= 1.0f)
             setNewAlphaState(ALPHASTATE_NONE);
@@ -1298,9 +1299,9 @@ void I3D_part_element_base::m_RenderFGroup(RENDER_FG_HELP_STRUCT *h)
             setNewBlendState(BLENDSTATE_ADD_ALPHA);
         }
         if (h->texture)
-            m_pD3DDevice8->SetTexture(0, h->texture->m_pD3DTexture8);
+            SetStageTexture(0, h->texture->m_pD3DTexture8);
         else
-            m_pD3DDevice8->SetTexture(0, NULL);
+            SetStageTexture(0, NULL);
     }
     if (m_HardwareCaps & HWCAPS_HWTL)
         m_pD3DDevice8->SetTransform(D3DTS_WORLD, billboard ? &g_matrix : &GetGeoMatrix());

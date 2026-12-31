@@ -14,6 +14,9 @@
 // list of the locked buffers: a buffer stays locked until C_IBManager::m_UnlockAllIBuffers unlocks every buffer,
 // always with D3DLOCK_NOSYSLOCK.
 
+// Locks all of a buffer; if the device refuses, *data gets other memory (Window.cpp, not in the original)
+void LockWholeBuffer(IDirect3DIndexBuffer8 *ib, uchar **data, uint flags);
+
 // A block of a C_IBuffer, free or given out
 struct IBBlock {
     COMPLETE_IB_STRUCT *owner;          // whom it is given out to (cleared when the buffer goes)
@@ -159,7 +162,7 @@ inline uchar *C_IBuffer::Lock(int index, uint lock_flags)
         ib->Unlock();
     }
     flags = lock_flags;
-    ib->Lock(0, 0, &data, lock_flags);
+    LockWholeBuffer(ib, &data, lock_flags);
     if (lock_index < 0) {
         lock_index = cIBMan.locked_buffers.size();
         cIBMan.locked_buffers.push_back(this);
@@ -172,7 +175,7 @@ inline uchar *C_IBuffer::Lock(int index, uint lock_flags)
 {
     if (data)
         return data + index * sizeof(ushort);
-    ib->Lock(0, 0, &data, lock_flags);
+    LockWholeBuffer(ib, &data, lock_flags);
     return data + index * sizeof(ushort);
 }
 #endif
@@ -194,7 +197,7 @@ inline void C_IBuffer::Unlock()
         ib->Unlock();
 #if ENGINE_VERSION >= 3950
         if (!(flags & D3DLOCK_READONLY)) {
-            ib->Lock(0, 0, &data, 0);
+            LockWholeBuffer(ib, &data, 0);
             ib->Unlock();
         }
 #endif

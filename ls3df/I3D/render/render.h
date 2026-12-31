@@ -101,7 +101,9 @@ inline void setNewZBias(int bias)
     if (m_CurrZBias == (uint)bias)
         return;
     m_CurrZBias = bias;
-    m_pD3DDevice8->SetRenderState(D3DRS_ZBIAS, bias);
+    // The original sets bias itself. The highest one keeps the shadows and projectors from flickering on today's cards
+    // (the widescreen fix's)
+    m_pD3DDevice8->SetRenderState(D3DRS_ZBIAS, bias ? 16 : 0);
 }
 
 // IGraph.cpp's fog render states, which setNewFogState keeps

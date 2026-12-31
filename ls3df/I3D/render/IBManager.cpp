@@ -69,7 +69,7 @@ C_IBuffer::~C_IBuffer()
     if (data) {
         ib->Unlock();
         if (!(flags & D3DLOCK_READONLY)) {
-            ib->Lock(0, 0, &data, 0);
+            LockWholeBuffer(ib, &data, 0);
             ib->Unlock();
         }
         data = NULL;
@@ -132,11 +132,11 @@ bool C_IBuffer::m_Init(uint usage, uint count)
     free_blocks.insert(new IBBlock(NULL, 0, num_indices));
     pI3DDriver->m_RecomputeUsedVRAM();
 #if ENGINE_VERSION >= 3950
-    ib->Lock(0, 0, &data, this->usage & D3DUSAGE_DYNAMIC ? D3DLOCK_DISCARD : 0);
+    LockWholeBuffer(ib, &data, this->usage & D3DUSAGE_DYNAMIC ? D3DLOCK_DISCARD : 0);
     lock_index = cIBMan.locked_buffers.size();
     cIBMan.locked_buffers.push_back(this);
 #else
-    ib->Lock(0, 0, &data, D3DLOCK_NOSYSLOCK);
+    LockWholeBuffer(ib, &data, D3DLOCK_NOSYSLOCK);
 #endif
     return true;
 }
@@ -297,7 +297,7 @@ void C_IBManager::m_UnlockAllIBuffers()
     for (int i = locked_buffers.size(); i--; p++) {
         (*p)->ib->Unlock();
         if (!((*p)->flags & D3DLOCK_READONLY)) {
-            (*p)->ib->Lock(0, 0, &(*p)->data, 0);
+            LockWholeBuffer((*p)->ib, &(*p)->data, 0);
             (*p)->ib->Unlock();
         }
         (*p)->data = NULL;

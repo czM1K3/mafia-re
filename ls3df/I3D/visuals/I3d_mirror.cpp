@@ -4,6 +4,7 @@
 #include "I3D/I3D.h"
 #include "I3D/render/render.h"
 #include "IGraph/IGraph.h"
+#include "IGraph/Window.h"
 #include "rw_data.h"
 
 #include <stddef.h>
@@ -169,7 +170,7 @@ void I3D_mirror::DrawFaces(const S_vector &c, uint flags)
         setNewCullState(D3DCULL_CCW);
     setNewClipState(TRUE);
     pGlobalIGraph->SetWorldMatrix(GetMatrix());
-    m_pD3DDevice8->SetTexture(0, NULL);
+    SetStageTexture(0, NULL);
     pGlobalIGraph->DrawIndexedPrimitiveList(PT_TRIANGLELIST, num_verts, faces, num_faces, &LVertList[0],
         LS3D_STREAM_LVERTEX);
 }
@@ -397,7 +398,7 @@ int I3D_mirror::ProcessMirror()
     setNewCullState(D3DCULL_CCW);
     setNewClipState(TRUE);
     pGlobalIGraph->SetWorldMatrix(IdentityMatrix);
-    m_pD3DDevice8->SetTexture(0, NULL);
+    SetStageTexture(0, NULL);
     pGlobalIGraph->DrawIndexedPrimitiveList(PT_TRIANGLELIST, num_verts, faces, num_faces, &LVertList[0],
         LS3D_STREAM_LVERTEX);
     if (m_CurrZCompare != ZFUNC_LESSEQUAL) {

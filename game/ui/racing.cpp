@@ -39,6 +39,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "fusionfix.h"
 
 // Texts of tables\textdb_<language>.def that the race flashes
 #define RACING_TEXT_DNF 0x21b
@@ -3499,6 +3500,15 @@ void C_racing::UpdateDriverPowerC()
         {
             CRacing->GetPowerCoeffByDifficulty(power, hidden_power);
             float distance = GetDistanceByGates(&human_opponent, opponent);
+            if (LS3DGetFusion()->settings.original_race_difficulty)
+            {
+                // 1.0's: the easiest two levels faster, slower only for an opponent far ahead of the player
+                static const float powers[][2] = {{.9f, .9f}, {.93f, .85f}, {1.0f, 1.0f}, {1.2f, 1.3f}, {1.3f, 1.4f}};
+                float part = distance > 150.0f ? .6f : distance > 100.0f ? .7f : 1.0f;
+                if (difficulty >= 0 && difficulty <= RACING_DIFFICULTY_EXTREME)
+                    SetDriverPower(opponent->GetDriver(), powers[difficulty][0] * part, powers[difficulty][1] * part);
+                continue;
+            }
             opponent = opponents[i];
             if (opponent->GetPosition() < human_opponent.GetPosition())
             {

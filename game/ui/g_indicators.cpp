@@ -7,6 +7,7 @@
 
 #include "ui/g_indicators.h"
 #include "ai/pathweb.h"
+#include "camera/free_camera.h"
 #include "collision/g_colls.h"
 #include "mission/C_recorder.h"
 #include "mission/Mission.h"
@@ -14,6 +15,7 @@
 #include "ui/g_loadsave.h"
 #include "ui/g_textdb.h"
 #include "vehicles/C_car.h"
+#include "fusionfix.h"
 
 #include <stdio.h>
 
@@ -48,6 +50,9 @@
 // levyOkraj
 // GLOBAL: GAME 0x6c44f8
 S_vector2 levyOkraj, pravyOkraj;
+
+// Where the 800x600 layout's left edge is with the layout centred on the screen (the name is ours)
+static float stredOkraj;
 
 // The dials' needles (PS2's tachometrDefSpeed and tachometrDefPalivo, with PS2's angles; the other names are ours): the
 // tachometer's speed, revs and fuel, the clock's hands
@@ -92,12 +97,8 @@ ITexture *textureIcons;
 // GLOBAL: GAME 0x6bf970
 ITexture *textureBenzin;
 
-// WideScreenSetRatio's two quads (the name is ours)
-#define WIDESCREEN_VERTS 12
-
 // The dials' vertices, quads of six (PS2's names, whose sizes differ): the clock's dial and hands, the clock's interval,
-// the tachometer's dials and displays, its needles, three quads of the player's, and the black bars of
-// WideScreenSetRatio
+// the tachometer's dials and displays, its needles, and three quads of the player's
 // GLOBAL: GAME 0x6bf670
 TLVERTEX _VtxTimerCifernik[24];
 // GLOBAL: GAME 0x6bf490
@@ -108,8 +109,6 @@ TLVERTEX _VtxTachometrCiselnik[54];
 TLVERTEX _VtxTachometrRafiky[18];
 // GLOBAL: GAME 0x6be890
 TLVERTEX _VtxPlayer[18];
-// GLOBAL: GAME 0x6be710
-TLVERTEX _VtxWideScreen[WIDESCREEN_VERTS];
 
 // The blood over the screen, crew_quads of them (PS2's name)
 // GLOBAL: GAME 0x6bdf90
@@ -1113,7 +1112,7 @@ void G_IndicatorsClass::SubtitlesAdd(uint id, uint time, bool clear)
     else if (time < 2000)
         time = 2000;
     float size = scale * 22.0f;
-    const char *end = HledejZlom(text, hud_size.x * .9f, size, 0, NULL);
+    const char *end = HledejZlom(text, screen_scale.x * 720.0f, size, 0, NULL);
     G_MISubtitleStruct s;
     while (end && *end)
     {
@@ -1125,7 +1124,7 @@ void G_IndicatorsClass::SubtitlesAdd(uint id, uint time, bool clear)
             s.alpha = SUBTITLE_FOREVER;
         subtitles.push_back(s);
         text = (char *)end + 1;
-        end = HledejZlom(text, hud_size.x * .9f, size, 0, NULL);
+        end = HledejZlom(text, screen_scale.x * 720.0f, size, 0, NULL);
     }
     s.text = text;
     s.end = NULL;
@@ -1150,7 +1149,7 @@ void G_IndicatorsClass::SubtitlesAddCutscene(const S_cutscene_subtitle *item)
     float scale = igraph->Scrn_sy() / 600.0f;
     char *text = textDatabase.GetText(item->text_id);
     float size = scale * 22.0f;
-    const char *end = HledejZlom(text, hud_size.x * .9f, size, 0, NULL);
+    const char *end = HledejZlom(text, screen_scale.x * 720.0f, size, 0, NULL);
     G_MISubtitleStruct s;
     while (end && *end)
     {
@@ -1160,7 +1159,7 @@ void G_IndicatorsClass::SubtitlesAddCutscene(const S_cutscene_subtitle *item)
         s.alpha = item->duration ? item->duration : SUBTITLE_FOREVER;
         subtitles.push_back(s);
         text = (char *)end + 1;
-        end = HledejZlom(text, hud_size.x * .9f, size, 0, NULL);
+        end = HledejZlom(text, screen_scale.x * 720.0f, size, 0, NULL);
     }
     s.text = text;
     s.end = NULL;
@@ -1308,7 +1307,7 @@ uint G_IndicatorsClass::MissionHelpAdd(uint id)
     char *text = textDatabase.GetText(id);
     uint time = strlen(text) * 40 + 2500;
     float size = scale * 22.0f;
-    const char *end = HledejZlom(text, hud_size.x * .9f, size, 0, NULL);
+    const char *end = HledejZlom(text, screen_scale.x * 720.0f, size, 0, NULL);
     G_MISubtitleStruct s;
     while (end && *end)
     {
@@ -1318,7 +1317,7 @@ uint G_IndicatorsClass::MissionHelpAdd(uint id)
         s.alpha = time;
         mission_help.push_back(s);
         text = (char *)end + 1;
-        end = HledejZlom(text, hud_size.x * .9f, size, 0, NULL);
+        end = HledejZlom(text, screen_scale.x * 720.0f, size, 0, NULL);
     }
     s.text = text;
     s.end = NULL;
@@ -1478,78 +1477,13 @@ void G_IndicatorsClass::RefullingIndicatorSetValue(float value)
     refulling_indicator = value;
 }
 
-// Two quads in the colour 0xaf0000ff over the whole width, a few pixels past the screen's edges: from the top to where
-// the picture starts and from where it ends to the bottom, the picture's height the scaled 801 times the ratio. Each
-// quad's vertices left before right (PS2's the same), the edges written at each use.
+// The original makes the bars' vertices here; DrawCutsceneBorders draws them for any shape of screen, and the engine
+// fits the cameras' view into the picture between them.
 // FUNCTION: GAME 0x5fa050
 void G_IndicatorsClass::WideScreenSetRatio(float ratio)
 {
-    float x = levyOkraj.x;
-    float width = screen_scale.x * 801.0f;
-    float height = screen_scale.y * 601.0f;
-    ratio *= width;
-    float top = (height - ratio) * .5f;
-    float bottom = ratio + top;
-    _VtxWideScreen[0].x = x - 2.0f;
-    _VtxWideScreen[0].y = -2.0f;
-    _VtxWideScreen[0].z = 0.0f;
-    _VtxWideScreen[0].rhw = 1.0f;
-    _VtxWideScreen[0].color = 0xaf0000ff;
-    _VtxWideScreen[0].u = 0.0f;
-    _VtxWideScreen[0].v = 0.0f;
-    _VtxWideScreen[2].x = x - 2.0f;
-    _VtxWideScreen[2].y = top;
-    _VtxWideScreen[2].z = 0.0f;
-    _VtxWideScreen[2].rhw = 1.0f;
-    _VtxWideScreen[2].color = 0xaf0000ff;
-    _VtxWideScreen[2].u = 0.0f;
-    _VtxWideScreen[2].v = 1.0f;
-    _VtxWideScreen[1].x = width + x + 3.0f;
-    _VtxWideScreen[1].y = -2.0f;
-    _VtxWideScreen[1].z = 0.0f;
-    _VtxWideScreen[1].rhw = 1.0f;
-    _VtxWideScreen[1].color = 0xaf0000ff;
-    _VtxWideScreen[1].u = 1.0f;
-    _VtxWideScreen[1].v = 0.0f;
-    _VtxWideScreen[3].x = width + x + 3.0f;
-    _VtxWideScreen[3].y = top;
-    _VtxWideScreen[3].z = 0.0f;
-    _VtxWideScreen[3].rhw = 1.0f;
-    _VtxWideScreen[3].color = 0xaf0000ff;
-    _VtxWideScreen[3].u = 1.0f;
-    _VtxWideScreen[3].v = 1.0f;
-    _VtxWideScreen[4] = _VtxWideScreen[2];
-    _VtxWideScreen[5] = _VtxWideScreen[1];
-    _VtxWideScreen[6].x = x - 2.0f;
-    _VtxWideScreen[6].y = bottom;
-    _VtxWideScreen[6].z = 0.0f;
-    _VtxWideScreen[6].rhw = 1.0f;
-    _VtxWideScreen[6].color = 0xaf0000ff;
-    _VtxWideScreen[6].u = 0.0f;
-    _VtxWideScreen[6].v = 0.0f;
-    _VtxWideScreen[8].x = x - 2.0f;
-    _VtxWideScreen[8].y = height + 3.0f;
-    _VtxWideScreen[8].z = 0.0f;
-    _VtxWideScreen[8].rhw = 1.0f;
-    _VtxWideScreen[8].color = 0xaf0000ff;
-    _VtxWideScreen[8].u = 0.0f;
-    _VtxWideScreen[8].v = 1.0f;
-    _VtxWideScreen[7].x = width + x + 3.0f;
-    _VtxWideScreen[7].y = bottom;
-    _VtxWideScreen[7].z = 0.0f;
-    _VtxWideScreen[7].rhw = 1.0f;
-    _VtxWideScreen[7].color = 0xaf0000ff;
-    _VtxWideScreen[7].u = 1.0f;
-    _VtxWideScreen[7].v = 0.0f;
-    _VtxWideScreen[9].x = width + x + 3.0f;
-    _VtxWideScreen[9].y = height + 3.0f;
-    _VtxWideScreen[9].z = 0.0f;
-    _VtxWideScreen[9].rhw = 1.0f;
-    _VtxWideScreen[9].color = 0xaf0000ff;
-    _VtxWideScreen[9].u = 1.0f;
-    _VtxWideScreen[9].v = 1.0f;
-    _VtxWideScreen[10] = _VtxWideScreen[8];
-    _VtxWideScreen[11] = _VtxWideScreen[7];
+    if (ratio > 0.0f && ratio < .75f)
+        LS3DGetFusion()->cutscene_ratio = ratio;
 }
 
 // Tick runs the bars in over the time, or out (at once for 0)
@@ -1564,11 +1498,7 @@ void G_IndicatorsClass::WideScreenSetOn(bool on, uint time)
     if (!widescreen_length)
     {
         if (on)
-        {
             widescreen_color = 0xff000000;
-            for (int i = 0; i < WIDESCREEN_VERTS; i++)
-                _VtxWideScreen[i].color = widescreen_color;
-        }
         else
             show_flags &= ~INDF_WIDESCREEN;
     }
@@ -1907,6 +1837,195 @@ static inline void SpendInlineBudget(int n)
     }
 }
 
+bool G_IndicatorsClass::IsCutsceneFramed() const
+{
+    return show_flags & INDF_WIDESCREEN && widescreen_on;
+}
+
+// The 800 units wide picture between the bars is fitted into the screen with its height, 801 times the ratio, and
+// half a pixel lower than the middle, as the original's bars have it.
+void G_IndicatorsClass::DrawCutsceneBorders()
+{
+    static float shown;                 // the part of the bars slid in, 0 to 1
+    static uint last_time;
+    const S_fusion *fusion = LS3DGetFusion();
+    uint now = GetTickCount();
+    float dt = last_time ? min((now - last_time) * .001f, .1f) : 0.0f;
+    last_time = now;
+    bool active = IsCutsceneFramed();
+    if (!fusion->settings.animated_borders)
+        shown = active ? 1.0f : 0.0f;
+    else if (overlay_fade > 50.0f / 255.0f)
+        shown = 0.0f;
+    else if (active && overlay_fade <= 0.0f)
+        shown = min(shown + dt / .35f, 1.0f);
+    else
+        shown = max(shown - dt / .35f, 0.0f);
+    int borders = fusion->settings.cutscene_borders;
+    if (!borders || shown <= 0.0f)
+        return;
+
+    float height = fusion->cutscene_ratio * 801.0f;
+    float scale = min(screen_size.x / 800.0f, screen_size.y / (height + 1.0f));
+    float side = (screen_size.x - 800.0f * scale) * .5f;
+    float center = (screen_size.y + scale) * .5f;
+    float top = center - height * scale * .5f;
+    float bottom = screen_size.y - (center + height * scale * .5f);
+    float rects[4][4] = {
+        {-2.0f, -2.0f, screen_size.x + 2.0f, top * shown},
+        {-2.0f, screen_size.y - bottom * shown, screen_size.x + 2.0f, screen_size.y + 2.0f},
+        {-2.0f, -2.0f, side * shown, screen_size.y + 2.0f},
+        {screen_size.x - side * shown, -2.0f, screen_size.x + 2.0f, screen_size.y + 2.0f},
+    };
+    float widths[4] = {top, bottom, side, side};
+    igraph->SetTexture(NULL);
+    for (int i = 0; i < 4; i++)
+    {
+        if (widths[i] <= 0.0f || !(borders & (i < 2 ? BORDERS_LETTERBOX : BORDERS_PILLARBOX)))
+            continue;
+        TLVERTEX verts[4];
+        for (int j = 0; j < 4; j++)
+        {
+            verts[j].x = rects[i][j & 1 ? 2 : 0];
+            verts[j].y = rects[i][j & 2 ? 3 : 1];
+            verts[j].z = 0.0f;
+            verts[j].rhw = 1.0f;
+            verts[j].color = 0xff000000;
+            verts[j].u = 0.0f;
+            verts[j].v = 0.0f;
+        }
+        igraph->DrawPrimitiveList(PT_TRIANGLESTRIP, 2, verts, LS3D_STREAM_TLVERTEX);
+    }
+}
+
+float G_IndicatorsClass::RadarZoom() const
+{
+    return max(min(radar_scale, .6f), .3f);
+}
+
+// radarclp.bmp's opening has a radius of about 29 of its 64 pixels: a ring from there to the square's edges, written
+// into the z-buffer in front of everything, has no steps of enlarged pixels.
+void G_IndicatorsClass::DrawRadarMask(const TLVERTEX *frame)
+{
+    const int segments = 128;
+    TLVERTEX verts[(segments + 1) * 2];
+    float width = frame[1].x - frame[0].x;
+    float height = frame[2].y - frame[0].y;
+    for (int i = 0; i <= segments; i++)
+    {
+        float angle = i * (2.0f * PI / segments);
+        float dx = (float)cos(angle), dy = (float)sin(angle);
+        float edge = .5f / (float)max(fabs(dx), fabs(dy));
+        for (int j = 0; j < 2; j++)
+        {
+            TLVERTEX &v = verts[i * 2 + j];
+            v = frame[0];
+            v.x += width * (.5f + dx * (j ? edge : .45f));
+            v.y += height * (.5f + dy * (j ? edge : .45f));
+            v.u = 0.0f;
+            v.v = 0.0f;
+        }
+    }
+    uint cull = igraph->GetState(DXS_CULL);
+    igraph->SetState(DXS_CULL, D3DCULL_NONE);
+    igraph->SetTexture(NULL);
+    igraph->DrawPrimitiveList(PT_TRIANGLESTRIP, segments * 2, verts, LS3D_STREAM_TLVERTEX);
+    igraph->SetState(DXS_CULL, cull);
+}
+
+// Cuts the polygon off at one of the map texture's edges; returns its new number of vertices, at most one more
+static int ClipRadarMap(TLVERTEX *polygon, int count, bool vertical, float edge)
+{
+    TLVERTEX in[12];
+    float side = edge > 0.0f ? -1.0f : 1.0f;
+    int out = 0;
+    memcpy(in, polygon, count * sizeof(TLVERTEX));
+    for (int i = 0; i < count; i++)
+    {
+        const TLVERTEX &a = in[i ? i - 1 : count - 1];
+        const TLVERTEX &b = in[i];
+        float da = ((vertical ? a.v : a.u) - edge) * side;
+        float db = ((vertical ? b.v : b.u) - edge) * side;
+        if ((da >= 0.0f) != (db >= 0.0f))
+        {
+            float t = da / (da - db);
+            TLVERTEX &v = polygon[out++];
+            v = a;
+            v.x += (b.x - a.x) * t;
+            v.y += (b.y - a.y) * t;
+            v.u += (b.u - a.u) * t;
+            v.v += (b.v - a.v) * t;
+        }
+        if (db >= 0.0f)
+            polygon[out++] = b;
+    }
+    return out;
+}
+
+// The city's map under the radar, as on the Xbox: only where the scripts show the city's map, and not on the race
+// track, whose missions leave it on. Beyond the map the radar's own background stays.
+void G_IndicatorsClass::DrawRadarMap(const S_matrix &to_world, const S_vector2 &pos, const S_vector2 &size, float scale)
+{
+    if (!map_enabled || !texture_map || scale < 1e-5f)
+        return;
+    const char *mission = act_mission->mission_name;
+    if (mission && (!_stricmp(mission, "mise06-autodrom") || !_stricmp(mission, "mise06-autodrom_mirror")))
+        return;
+    TLVERTEX polygon[12];
+    int i;
+    for (i = 0; i < 4; i++)
+    {
+        TLVERTEX &v = polygon[i];
+        float dx = i == 1 || i == 2 ? .5f : -.5f;
+        float dy = i >= 2 ? .5f : -.5f;
+        S_vector world = S_vector(dx * size.x / scale, 0.0f, -dy * size.y / scale) * to_world;
+        v.x = pos.x + size.x * (.5f + dx);
+        v.y = pos.y + size.y * (.5f + dy);
+        // Behind the marks, in front of the radar's background
+        v.z = .4f;
+        v.rhw = 1.0f;
+        v.color = 0xffffffff;
+        v.u = world.x * .00022986f + .7346424f;
+        v.v = world.z * -.00050728f + .470246f;
+    }
+    int count = 4;
+    for (i = 0; i < 4 && count >= 3; i++)
+        count = ClipRadarMap(polygon, count, i >= 2, i & 1 ? 1.0f : 0.0f);
+    if (count < 3)
+        return;
+    igraph->SetTexture(texture_map);
+    igraph->DrawPrimitiveList(PT_TRIANGLEFAN, count - 2, polygon, LS3D_STREAM_TLVERTEX);
+    igraph->SetTexture(NULL);
+}
+
+// Bars that scale with the cross, on a black edge: the original's red lines are hard to see on the map's red roads
+void G_IndicatorsClass::DrawRadarDestination(const TLVERTEX *lines)
+{
+    float arm = (lines[1].x - lines[0].x) * .5f;
+    float x = (lines[0].x + lines[1].x) * .5f;
+    float y = (lines[2].y + lines[3].y) * .5f;
+    float half = max(1.0f, arm * .22f), edge = max(1.0f, arm * .18f);
+    for (int i = 0; i < 4; i++)
+    {
+        float w = i & 1 ? half : arm, h = i & 1 ? arm : half;
+        if (i < 2)
+        {
+            w += edge;
+            h += edge;
+        }
+        TLVERTEX verts[4];
+        for (int j = 0; j < 4; j++)
+        {
+            verts[j] = lines[0];
+            verts[j].x = j & 1 ? x + w : x - w;
+            verts[j].y = j & 2 ? y + h : y - h;
+            if (i < 2)
+                verts[j].color = 0xff000000;
+        }
+        igraph->DrawPrimitiveList(PT_TRIANGLESTRIP, 2, verts, LS3D_STREAM_TLVERTEX);
+    }
+}
+
 // The whole HUD. DrawAll builds the quads in flag order, reusing one vertex array.
 // The original starts the next locals after 80 vertices. The player panel can use 88, so its full capacity is
 // reserved here. This shifts the radar locals by 0x100 bytes. The inline budget preserves the map arrow's calls.
@@ -1951,29 +2070,29 @@ void G_IndicatorsClass::DrawAll()
     {
         if (overlay_opaque)
         {
-            verts[0].x = levyOkraj.x - 2.0f;
+            verts[0].x = -2.0f;
             verts[0].y = -2.0f;
             verts[0].z = 0.0f;
             verts[0].rhw = 1.0f;
             verts[0].color = 0xffffffff;
             verts[0].u = 0.0f;
             verts[0].v = 0.0f;
-            verts[2].x = levyOkraj.x - 2.0f;
-            verts[2].y = hud_size.y + 3.0f;
+            verts[2].x = -2.0f;
+            verts[2].y = screen_size.y + 3.0f;
             verts[2].z = 0.0f;
             verts[2].rhw = 1.0f;
             verts[2].color = 0xffffffff;
             verts[2].u = 0.0f;
             verts[2].v = 1.0f;
-            verts[1].x = levyOkraj.x + hud_size.x + 3.0f;
+            verts[1].x = screen_size.x + 3.0f;
             verts[1].y = -2.0f;
             verts[1].z = 0.0f;
             verts[1].rhw = 1.0f;
             verts[1].color = 0xffffffff;
             verts[1].u = 1.0f;
             verts[1].v = 0.0f;
-            verts[3].x = levyOkraj.x + hud_size.x + 3.0f;
-            verts[3].y = hud_size.y + 3.0f;
+            verts[3].x = screen_size.x + 3.0f;
+            verts[3].y = screen_size.y + 3.0f;
             verts[3].z = 0.0f;
             verts[3].rhw = 1.0f;
             verts[3].color = 0xffffffff;
@@ -1982,29 +2101,29 @@ void G_IndicatorsClass::DrawAll()
             igraph->SetTexture(overlay_texture);
             igraph->DrawPrimitiveList(PT_TRIANGLESTRIP, 2, verts, LS3D_STREAM_TLVERTEX);
             uint color = (uint)(overlay_fade * 255.0f) << 24 | overlay_color;
-            verts[0].x = levyOkraj.x - 2.0f;
+            verts[0].x = -2.0f;
             verts[0].y = -2.0f;
             verts[0].z = 0.0f;
             verts[0].rhw = 1.0f;
             verts[0].color = color;
             verts[0].u = 0.0f;
             verts[0].v = 0.0f;
-            verts[2].x = levyOkraj.x - 2.0f;
-            verts[2].y = hud_size.y + 3.0f;
+            verts[2].x = -2.0f;
+            verts[2].y = screen_size.y + 3.0f;
             verts[2].z = 0.0f;
             verts[2].rhw = 1.0f;
             verts[2].color = color;
             verts[2].u = 0.0f;
             verts[2].v = 1.0f;
-            verts[1].x = levyOkraj.x + hud_size.x + 3.0f;
+            verts[1].x = screen_size.x + 3.0f;
             verts[1].y = -2.0f;
             verts[1].z = 0.0f;
             verts[1].rhw = 1.0f;
             verts[1].color = color;
             verts[1].u = 1.0f;
             verts[1].v = 0.0f;
-            verts[3].x = levyOkraj.x + hud_size.x + 3.0f;
-            verts[3].y = hud_size.y + 3.0f;
+            verts[3].x = screen_size.x + 3.0f;
+            verts[3].y = screen_size.y + 3.0f;
             verts[3].z = 0.0f;
             verts[3].rhw = 1.0f;
             verts[3].color = color;
@@ -2016,29 +2135,29 @@ void G_IndicatorsClass::DrawAll()
         else
         {
             uint color = (uint)(overlay_fade * 255.0f) << 24 | overlay_color;
-            verts[0].x = levyOkraj.x - 2.0f;
+            verts[0].x = -2.0f;
             verts[0].y = -2.0f;
             verts[0].z = 0.0f;
             verts[0].rhw = 1.0f;
             verts[0].color = color;
             verts[0].u = 0.0f;
             verts[0].v = 0.0f;
-            verts[2].x = levyOkraj.x - 2.0f;
-            verts[2].y = hud_size.y + 3.0f;
+            verts[2].x = -2.0f;
+            verts[2].y = screen_size.y + 3.0f;
             verts[2].z = 0.0f;
             verts[2].rhw = 1.0f;
             verts[2].color = color;
             verts[2].u = 0.0f;
             verts[2].v = 1.0f;
-            verts[1].x = levyOkraj.x + hud_size.x + 3.0f;
+            verts[1].x = screen_size.x + 3.0f;
             verts[1].y = -2.0f;
             verts[1].z = 0.0f;
             verts[1].rhw = 1.0f;
             verts[1].color = color;
             verts[1].u = 1.0f;
             verts[1].v = 0.0f;
-            verts[3].x = levyOkraj.x + hud_size.x + 3.0f;
-            verts[3].y = hud_size.y + 3.0f;
+            verts[3].x = screen_size.x + 3.0f;
+            verts[3].y = screen_size.y + 3.0f;
             verts[3].z = 0.0f;
             verts[3].rhw = 1.0f;
             verts[3].color = color;
@@ -2048,11 +2167,7 @@ void G_IndicatorsClass::DrawAll()
             igraph->DrawPrimitiveList(PT_TRIANGLESTRIP, 2, verts, LS3D_STREAM_TLVERTEX);
         }
     }
-    if (show_flags & INDF_WIDESCREEN)
-    {
-        igraph->SetTexture(NULL);
-        igraph->DrawPrimitiveList(PT_TRIANGLELIST, 4, _VtxWideScreen, LS3D_STREAM_TLVERTEX);
-    }
+    DrawCutsceneBorders();
     const int &show_crew = show_flags & INDF_CREW && crew_quads;
     if (show_crew)
     {
@@ -2342,7 +2457,7 @@ void G_IndicatorsClass::DrawAll()
             if (show_flags & INDF_PROGRESS)
             {
                 // A bar under it, its frame and then its part for progress from 3% to 98%
-                float x = screen_scale.x * 336.0f;
+                float x = stredOkraj + screen_scale.x * 336.0f;
                 float y = screen_scale.y * 92.0f;
                 float w = screen_scale.x * 128.0f;
                 float h = screen_scale.y * 16.0f;
@@ -2411,7 +2526,8 @@ void G_IndicatorsClass::DrawAll()
                 igraph->DrawPrimitiveList(PT_TRIANGLESTRIP, 2, verts, LS3D_STREAM_TLVERTEX);
             }
         }
-        if (show_flags & INDF_CROSSHAIR && !CameraHidesCrosshair(act_mission->game->GetCamera()))
+        if (show_flags & INDF_CROSSHAIR && !CameraHidesCrosshair(act_mission->game->GetCamera()) &&
+            !free_camera.IsCrosshairHidden())
         {
             // Lines around screen_center, spread by the accuracy: the profile's cross, the point or both. The original
             // calls GetIGraph() for their SetTexture, not reading igraph.
@@ -2776,7 +2892,7 @@ void G_IndicatorsClass::DrawAll()
             igraph->DrawPrimitiveList(PT_TRIANGLESTRIP, 2, verts, LS3D_STREAM_TLVERTEX);
         }
         if (bonus_count != BONUS_NONE)
-            OutText(bonus_text, levyOkraj.x + screen_scale.x * 760.0f, screen_scale.y * 20.0f, screen_scale.x * 20.0f,
+            OutText(bonus_text, pravyOkraj.x - screen_scale.x * 40.0f, screen_scale.y * 20.0f, screen_scale.x * 20.0f,
                 screen_scale.y * 40.0f, 0xffffffff, OUTTEXT_RIGHT, 1, NULL);
         // The player's panel: the rows' backgrounds, then their numbers, the player's at the bottom and a row above it
         // for each wingman shown; rows counts them for what goes above the panel
@@ -2872,7 +2988,7 @@ void G_IndicatorsClass::DrawAll()
         // PS2's thief indicator: a bar in a white frame, red from its left end to thief_indicator's, more so further on
         if (show_flags & INDF_THIEF)
         {
-            S_vector2 pos = levyOkraj + S_vector2(250.0f, 500.0f) * screen_scale;
+            S_vector2 pos = S_vector2(stredOkraj, 0.0f) + S_vector2(250.0f, 500.0f) * screen_scale;
             S_vector2 size = S_vector2(300.0f, 10.0f) * screen_scale;
             verts[0].x = pos.x - 2.0f;
             verts[0].y = pos.y - 2.0f;
@@ -2946,7 +3062,7 @@ void G_IndicatorsClass::DrawAll()
         // PS2's refulling indicator, the same as the thief's
         if (show_flags & INDF_REFULLING)
         {
-            S_vector2 pos = levyOkraj + S_vector2(350.0f, 20.0f) * screen_scale;
+            S_vector2 pos = S_vector2(stredOkraj, 0.0f) + S_vector2(350.0f, 20.0f) * screen_scale;
             S_vector2 size = S_vector2(100.0f, 8.0f) * screen_scale;
             verts[0].x = pos.x - 2.0f;
             verts[0].y = pos.y - 2.0f;
@@ -3114,8 +3230,14 @@ void G_IndicatorsClass::DrawAll()
             verts[3].color = 0x1000000;
             verts[3].u = 1.0f;
             verts[3].v = 1.0f;
-            igraph->SetTexture(textureRadarClip);
-            igraph->DrawPrimitiveList(PT_TRIANGLESTRIP, 2, verts, LS3D_STREAM_TLVERTEX);
+            const bool radar_map = LS3DGetFusion()->settings.radar_map;
+            if (radar_map)
+                DrawRadarMask(verts);
+            else
+            {
+                igraph->SetTexture(textureRadarClip);
+                igraph->DrawPrimitiveList(PT_TRIANGLESTRIP, 2, verts, LS3D_STREAM_TLVERTEX);
+            }
             LS3D_VIEWPORT radar_vp;
             radar_vp.x = (int)(pos.x + 2.0f);
             radar_vp.y = (int)(pos.y + 2.0f);
@@ -3132,11 +3254,17 @@ void G_IndicatorsClass::DrawAll()
             m.SetDir(dir);
             if (radar_player_car)
                 m(3) = radar_player_car->GetWorldPos();
+            const S_matrix radar_to_world = m;
             m.Inverse(S_matrix(m));
+            // The scale is in pixels: the original's of its 600 lines, the map's zoom of the Xbox's 480
+            const float radar_scale = radar_map ? RadarZoom() * screen_size.y / 480.0f
+                : this->radar_scale * screen_scale.y;
             S_vector center;
             center = S_vector(pos.x + size.x * .5, 0.0f, pos.y + size.y * .5);
             igraph->SetTexture(NULL);
             igraph->SetState(DXS_ZFUNC, ZFUNC_LESS_EQUAL);
+            if (radar_map)
+                DrawRadarMap(radar_to_world, pos, size, radar_scale);
             S_matrix mat;
             S_vector corners[8];
             // Each car's box from above: the player's, and the others while their frames are on
@@ -3162,6 +3290,12 @@ void G_IndicatorsClass::DrawAll()
                             c->z = max.z;
                             c++;
                         }
+                    }
+                    // With the map, the cars are three times their size, as on the Xbox
+                    if (radar_map)
+                    {
+                        for (int l = 0; l < 8; l++)
+                            corners[l] *= 3.0f;
                     }
                     for (int k = 0; k < 8; k++)
                         corners[k] = center - (corners[k] * mat) * S_vector(-radar_scale, 0.0f, radar_scale);
@@ -3218,6 +3352,11 @@ void G_IndicatorsClass::DrawAll()
                         c++;
                     }
                 }
+                if (radar_map)
+                {
+                    for (int l = 0; l < 8; l++)
+                        corners[l] *= 3.0f;
+                }
                 for (int k = 0; k < 8; k++)
                     corners[k] = center - (corners[k] * mat) * S_vector(-radar_scale, 0.0f, radar_scale);
                 verts[0].x = corners[0].x;
@@ -3250,12 +3389,9 @@ void G_IndicatorsClass::DrawAll()
                 verts[3].v = 1.0f;
                 igraph->DrawPrimitiveList(PT_TRIANGLESTRIP, 2, verts, LS3D_STREAM_TLVERTEX);
             }
-            // The compass destination's red cross. The original transforms the last thing's corners once more first,
-            // for nothing.
+            // The compass destination's red cross
             if (show_flags & INDF_COMPASS && compass_destination)
             {
-                for (int k = 0; k < 8; k++)
-                    corners[k] = center - (corners[k] * mat) * S_vector(-radar_scale, 0.0f, radar_scale);
                 S_vector p = center - (compass_destination->GetWorldPos() * m) *
                     S_vector(-radar_scale, 0.0f, radar_scale);
                 verts[0].x = p.x - screen_scale.x * 5.0f;
@@ -3286,7 +3422,10 @@ void G_IndicatorsClass::DrawAll()
                 verts[3].color = 0xffff0000;
                 verts[3].u = 0.0f;
                 verts[3].v = 1.0f;
-                igraph->DrawPrimitiveList(PT_LINELIST, 2, verts, LS3D_STREAM_TLVERTEX);
+                if (radar_map)
+                    DrawRadarDestination(verts);
+                else
+                    igraph->DrawPrimitiveList(PT_LINELIST, 2, verts, LS3D_STREAM_TLVERTEX);
             }
             // The road's edges, RadarSetLeftEdge's and RadarSetRightEdge's
             if (_VtxLeftEdge && _VtxRightEdge)
@@ -3450,22 +3589,30 @@ void G_IndicatorsClass::DrawAll()
                 dest_pos += S_vector(.7346424f, 0.0f, .470246f);
                 dest = S_vector2(dest_pos.x, dest_pos.z);
             }
-            // The window of the map shown, .4 by .55 of it, centered on the player as far as the map goes
+            // The window on the screen: 80 units of the 800x600 layout from its sides, the layout as wide as the screen
+            // or, without WidescreenMap, centred on it. The window of the map shown, .4 by .55 of it on 4:3 and wider
+            // with the screen, but at most the whole map, centered on the player as far as the map goes.
+            float base = screen_size.x / screen_scale.x;
+            float width = LS3DGetFusion()->settings.widescreen_map ? base - 160.0f : 640.0f;
+            if (width > 1600.0f)
+                width = 1600.0f;
+            float map_width = width / base;
+            float map_part = width / 640.0f * .4f;
             S_vector2 corner;
-            corner = map_pos - S_vector2(.2f, .275f);
+            corner = map_pos - S_vector2(map_part * .5f, .275f);
             if (corner.x < 0.0f)
                 corner.x = 0.0f;
             if (corner.y < 0.0f)
                 corner.y = 0.0f;
-            if (corner.x + .4f > 1.0f)
-                corner.x = 1.0f - .4f;
+            if (corner.x + map_part > 1.0f)
+                corner.x = 1.0f - map_part;
             if (corner.y + .55f > 1.0f)
                 corner.y = 1.0f - .55f;
-            // Drawn over the HUD's screen from .1 to .9 of its width and from .13 to .87 of its height
+            // From .13 to .87 of the screen's height
             S_vector2 size;
-            size = pravyOkraj - levyOkraj;
-            S_vector2 tl = levyOkraj + S_vector2(size.x * .1f, size.y * .13f);
-            S_vector2 br = levyOkraj + S_vector2(size.x * .9f, size.y * .87f);
+            size = screen_size;
+            S_vector2 tl(size.x * (1.0f - map_width) * .5f, size.y * .13f);
+            S_vector2 br(size.x * (1.0f + map_width) * .5f, size.y * .87f);
             verts[0].x = tl.x;
             verts[0].y = tl.y;
             verts[0].z = 0.0f;
@@ -3478,7 +3625,7 @@ void G_IndicatorsClass::DrawAll()
             verts[1].z = 0.0f;
             verts[1].rhw = 1.0f;
             verts[1].color = 0x7fffffff;
-            verts[1].u = corner.x + .4f;
+            verts[1].u = corner.x + map_part;
             verts[1].v = corner.y;
             verts[2].x = tl.x;
             verts[2].y = br.y;
@@ -3492,7 +3639,7 @@ void G_IndicatorsClass::DrawAll()
             verts[3].z = 0.0f;
             verts[3].rhw = 1.0f;
             verts[3].color = 0x7fffffff;
-            verts[3].u = corner.x + .4f;
+            verts[3].u = corner.x + map_part;
             verts[3].v = corner.y + .55f;
             igraph->SetTexture(texture_map);
             igraph->DrawPrimitiveList(PT_TRIANGLESTRIP, 2, verts, LS3D_STREAM_TLVERTEX);
@@ -3571,13 +3718,13 @@ void G_IndicatorsClass::DrawAll()
             igraph->DrawPrimitiveList(PT_LINESTRIP, 9, verts, LS3D_STREAM_TLVERTEX);
             if (inside)
             {
-                // The player's arrow, a triangle 16 by 10 pixels (at 800x600) with a dark outline; the window's .4 by
-                // .55 of the map are .8 by .74 of the screen
+                // The player's arrow, a triangle 16 by 10 pixels (at 800x600) with a dark outline; the window's
+                // map_part by .55 of the map are map_width by .74 of the screen
                 S_vector2 d(dir.x, -dir.z), n(dir.z, dir.x);
                 S_vector2 a = d * (screen_scale.y * 8.0f);
                 S_vector2 b = n * (screen_scale.y * 5.0f);
-                S_vector2 c = levyOkraj + size * .5f
-                    + (map_pos - corner - S_vector2(.2f, .275f)) * size * S_vector2(.8f / .4f, .74f / .55f);
+                S_vector2 c = size * .5f + (map_pos - corner - S_vector2(map_part * .5f, .275f)) * size
+                    * S_vector2(map_width / map_part, .74f / .55f);
                 S_vector2 p0 = c + b - a;
                 S_vector2 p1 = c - b - a;
                 S_vector2 p2 = c + a + a;
@@ -3637,7 +3784,7 @@ void G_IndicatorsClass::DrawAll()
             }
             else
             {
-                OutText(text_out_of_city, levyOkraj.x + screen_scale.x * 350.0f, screen_scale.y * 290.0f,
+                OutText(text_out_of_city, stredOkraj + screen_scale.x * 350.0f, screen_scale.y * 290.0f,
                     screen_scale.x * 100.0f, screen_scale.y * 40.0f, 0xffff0000, OUTTEXT_CENTER, 1, NULL);
             }
             if (show_flags & INDF_COMPASS && compass_destination)
@@ -3646,7 +3793,7 @@ void G_IndicatorsClass::DrawAll()
                 // to the center onto the window's edge
                 bool clipped = false;
                 S_vector2 e;
-                e = (dest - corner - S_vector2(.2f, .275f)) * S_vector2(1.0f / .4f, 1.0f / .55f);
+                e = (dest - corner - S_vector2(map_part * .5f, .275f)) * S_vector2(1.0f / map_part, 1.0f / .55f);
                 if (e.x < -.5f)
                 {
                     e.y *= -.5f / e.x;
@@ -3673,7 +3820,7 @@ void G_IndicatorsClass::DrawAll()
                 }
                 // The assignment and the left edge first keep the 32-bit radius store at 0x6002fa.
                 S_vector2 m;
-                m = levyOkraj + size * .5f + e * size * S_vector2(.8f, .74f);
+                m = size * .5f + e * size * S_vector2(map_width, .74f);
                 if (!clipped)
                 {
                     // The marker, a square of 20 pixels from the dials' texture
@@ -3801,7 +3948,7 @@ void G_IndicatorsClass::DrawAll()
                 S_vector2 size = S_vector2(256.0f, 256.0f) * screen_scale * race_start_time;
                 #pragma inline_depth()
                 #pragma inline_depth(0)
-                S_vector2 pos = levyOkraj + S_vector2(400.0f, 20.0f) * screen_scale;
+                S_vector2 pos = S_vector2(stredOkraj, 0.0f) + S_vector2(400.0f, 20.0f) * screen_scale;
                 #pragma inline_depth()
                 pos.x -= size.x * .5;
                 // Matching both flag pairs keeps the intro subtitle scale in the original order at 0x6014c5.
@@ -3847,7 +3994,7 @@ void G_IndicatorsClass::DrawAll()
                 S_vector2 size = S_vector2(256.0f, 256.0f) * screen_scale * race_start_last_time;
                 #pragma inline_depth()
                 #pragma inline_depth(0)
-                S_vector2 pos = levyOkraj + S_vector2(400.0f, 20.0f) * screen_scale;
+                S_vector2 pos = S_vector2(stredOkraj, 0.0f) + S_vector2(400.0f, 20.0f) * screen_scale;
                 #pragma inline_depth()
                 pos.x -= size.x * .5;
                 const float &u = race_start_flag_last & 1 ? .5f : 0.0f;
@@ -3887,7 +4034,7 @@ void G_IndicatorsClass::DrawAll()
         // The race's texts at the right edge, one under the other
         if (show_flags & INDF_RACE)
         {
-            float x = levyOkraj.x + screen_scale.x * 780.0f;
+            float x = pravyOkraj.x - screen_scale.x * 20.0f;
             float h = screen_scale.y * 30.0f;
             OutText(race_time, x, h, 10.0f, h, 0xffffffff, OUTTEXT_RIGHT, 1, NULL);
             OutText(race_lap_time, x, h * 2.0f, 10.0f, h, 0xffffffff, OUTTEXT_RIGHT, 1, NULL);
@@ -3898,7 +4045,7 @@ void G_IndicatorsClass::DrawAll()
         // race_flash_text's lines, centred across the screen from a quarter of its height down, in race_flash_alpha
         if (show_flags & INDF_RACE_FLASH)
         {
-            S_vector2 pos = levyOkraj + S_vector2(390.0f, 150.0f) * screen_scale;
+            S_vector2 pos = S_vector2(stredOkraj, 0.0f) + S_vector2(390.0f, 150.0f) * screen_scale;
             float sy = screen_scale.y * 30.0f;
             uint alpha = (uint)(race_flash_alpha * 255.0f);
             if (alpha > 0xff)
@@ -3909,7 +4056,7 @@ void G_IndicatorsClass::DrawAll()
         // racewrong.bmp, half transparent
         if (show_flags & INDF_RACE_WRONG)
         {
-            S_vector2 pos = levyOkraj + S_vector2(272.0f, 100.0f) * screen_scale;
+            S_vector2 pos = S_vector2(stredOkraj, 0.0f) + S_vector2(272.0f, 100.0f) * screen_scale;
             S_vector2 size = S_vector2(256.0f, 128.0f) * screen_scale;
             verts[0].x = pos.x;
             verts[0].y = pos.y;
@@ -3946,7 +4093,7 @@ void G_IndicatorsClass::DrawAll()
     // The logo at the top right, but in a menu
     if (show_flags & ~INDF_MENU && texture_logo)
     {
-        S_vector2 pos = S_vector2(687.0f, 20.0f) * screen_scale;
+        S_vector2 pos = S_vector2(pravyOkraj.x, 0.0f) + S_vector2(-113.0f, 20.0f) * screen_scale;
         S_vector2 size = S_vector2(93.0f, 128.0f) * screen_scale;
         verts[0].x = pos.x;
         verts[0].y = pos.y;
@@ -4041,7 +4188,7 @@ void G_IndicatorsClass::DrawAll()
             uint alpha = (uint)(min(p->alpha_out, p->alpha_in) * 255.0f);
             if (alpha > 0xff)
                 alpha = 0xff;
-            OutText(p->text, p->x * screen_scale.x + levyOkraj.x, p->y * screen_scale.y, 0.0f,
+            OutText(p->text, p->x * screen_scale.x + stredOkraj, p->y * screen_scale.y, 0.0f,
                 p->size * screen_scale.y, alpha << 24 | 0xffffff, 0, 0, p->end);
         }
     }
@@ -4060,43 +4207,28 @@ inline void SetDiamondVertices(const S_vector2 &pos, const S_vector2 &size, floa
 // FUNCTION: GAME 0x601520
 void G_IndicatorsClass::ResolutionChanged()
 {
+    // The layout's units are square, 600 of them the screen's height, and base of them its width. What was laid out from
+    // the 800x600 screen's sides keeps to the HUD's own sides, HudAspectRatioConstraint's shape in the middle of the
+    // screen or the screen's; the rest is centred. A wide screen isn't Parhelia's several, as the original takes it.
     S_vector2 screen((float)igraph->Scrn_sx(), (float)igraph->Scrn_sy());
     parheliaIndex = PARHELIA_NONE;
-    if (screen.x > screen.y * 2.0f)
-        parheliaIndex = PARHELIA_DUAL;
-    if (screen.x > screen.y * 3.0f)
-        parheliaIndex = PARHELIA_TRIPLE;
-    switch (parheliaIndex)
+    float scale = screen.y / 600.0f;
+    float base = screen.x / scale;
+    float aspect = LS3DGetFusion()->settings.hud_aspect;
+    if (aspect > 0.0f)
     {
-    case PARHELIA_DUAL:
-        levyOkraj = S_vector2(0.0f, 0.0f);
-        pravyOkraj = S_vector2((float)igraph->Scrn_sx(), (float)igraph->Scrn_sy());
-        break;
-    case PARHELIA_TRIPLE:
-        levyOkraj = S_vector2((float)(igraph->Scrn_sx() / 3), 0.0f);
-        pravyOkraj = S_vector2((float)(igraph->Scrn_sx() * 2 / 3), (float)igraph->Scrn_sy());
-        break;
-    default:
-        levyOkraj = S_vector2(0.0f, 0.0f);
-        pravyOkraj = S_vector2((float)igraph->Scrn_sx(), (float)igraph->Scrn_sy());
+        aspect = min(max(aspect, 4.0f / 3.0f), 32.0f / 9.0f);
+        if (aspect * 600.0f > base)
+            aspect = base / 600.0f;
     }
-    hud_size = screen_size = S_vector2((float)igraph->Scrn_sx(), (float)igraph->Scrn_sy());
-    switch (parheliaIndex)
-    {
-    case PARHELIA_DUAL:
-        screen_scale = S_vector2((float)igraph->Scrn_sx() / 1600.0f, (float)igraph->Scrn_sy() / 600.0f);
-        hud_scale = S_vector2((float)igraph->Scrn_sx() / 1600.0f, (float)igraph->Scrn_sy() / 600.0f);
-        hud_size.x *= .5f;
-        break;
-    case PARHELIA_TRIPLE:
-        screen_scale = S_vector2((float)igraph->Scrn_sx() / 2400.0f, (float)igraph->Scrn_sy() / 600.0f);
-        hud_scale = S_vector2((float)igraph->Scrn_sx() / 2400.0f, (float)igraph->Scrn_sy() / 600.0f);
-        hud_size.x /= 3.0f;
-        break;
-    default:
-        screen_scale = S_vector2((float)igraph->Scrn_sx() / 800.0f, (float)igraph->Scrn_sy() / 600.0f);
-        hud_scale = S_vector2((float)igraph->Scrn_sx() / 800.0f, (float)igraph->Scrn_sy() / 600.0f);
-    }
+    else
+        aspect = base / 600.0f;
+    float inset = (base - aspect * 600.0f) * .5f * scale;
+    levyOkraj = S_vector2(inset, 0.0f);
+    pravyOkraj = S_vector2(screen.x - inset, screen.y);
+    stredOkraj = (base - 800.0f) * .5f * scale;
+    hud_size = screen_size = screen;
+    screen_scale = hud_scale = S_vector2(scale, scale);
     tachometr_pos = pravyOkraj - hud_scale * 189.0f;
     revs_pos = pravyOkraj - S_vector2(259.0f, 84.0f) * hud_scale;
     revs_pos.x += hud_scale.x * 11.0f;
@@ -4138,11 +4270,11 @@ void G_IndicatorsClass::ResolutionChanged()
     _SpocitejRafiku2(&timerDefMinutes, &timer_minutes, timer_pos, &_VtxTimerCifernik[12]);
     _SpocitejRafiku2(&timerDefSeconds, &timer_seconds, timer_pos, &_VtxTimerCifernik[18]);
     screen_center = screen / 2.0f;
-    SetRectVertices(S_vector2(145.0f, 569.0f) * hud_scale, S_vector2(10.0f, 24.0f) * hud_scale, 212 / 256.0f,
+    SetRectVertices(levyOkraj + S_vector2(145.0f, 569.0f) * hud_scale, S_vector2(10.0f, 24.0f) * hud_scale, 212 / 256.0f,
         79 / 256.0f, 223 / 256.0f, 104 / 256.0f, 0xffffffff, &_VtxPlayer[0]);
-    SetRectVertices(S_vector2(55.0f, 567.0f) * hud_scale, S_vector2(16.0f, 25.0f) * hud_scale, 226 / 256.0f,
+    SetRectVertices(levyOkraj + S_vector2(55.0f, 567.0f) * hud_scale, S_vector2(16.0f, 25.0f) * hud_scale, 226 / 256.0f,
         79 / 256.0f, 242 / 256.0f, 104 / 256.0f, 0xffffffff, &_VtxPlayer[6]);
-    SetRectVertices(S_vector2(15.0f, 500.0f) * hud_scale, S_vector2(30.0f, 30.0f) * hud_scale, 181 / 256.0f,
+    SetRectVertices(levyOkraj + S_vector2(15.0f, 500.0f) * hud_scale, S_vector2(30.0f, 30.0f) * hud_scale, 181 / 256.0f,
         113 / 256.0f, 212 / 256.0f, 144 / 256.0f, 0xffffffff, &_VtxPlayer[12]);
 }
 
@@ -4294,6 +4426,16 @@ void G_IndicatorsClass::Tick(uint time)
 {
     play_time += time;
     float dt = time * .001f;
+    if (show_flags & INDF_RADAR && LS3DGetFusion()->settings.radar_map)
+    {
+        // The Xbox's zoom: out with the car's speed, towards the target in a quarter of a second
+        float target = .6f;
+        if (radar_player_car)
+            target -= tachometr_speed.value / 60.0f * .3f;
+        float blend = min(dt * 4.0f, 1.0f);
+        radar_scale = (1.0f - blend) * RadarZoom() + blend * target;
+        radar_scale = RadarZoom();
+    }
     if (map_enabled && !texture_map)
         // STRING: GAME 0x639310
         igraph->CreateITexture("0mapar.bmp", NULL, 0, &texture_map);
@@ -4488,8 +4630,6 @@ void G_IndicatorsClass::Tick(uint time)
                 f = 1.0f - f;
             widescreen_color &= 0xffffff;
             widescreen_color |= (uint)(f * 255.0f) << 24;
-            for (int i = 0; i < WIDESCREEN_VERTS; i++)
-                _VtxWideScreen[i].color = widescreen_color;
         }
         else
         {
@@ -4498,13 +4638,12 @@ void G_IndicatorsClass::Tick(uint time)
             {
                 widescreen_color &= 0xffffff;
                 widescreen_color |= 0xff000000;
-                for (int i = 0; i < WIDESCREEN_VERTS; i++)
-                    _VtxWideScreen[i].color = widescreen_color;
             }
             else
                 show_flags &= ~INDF_WIDESCREEN;
         }
     }
+    LS3DGetFusion()->cutscene = IsCutsceneFramed();
     if (show_flags & INDF_FADE)
     {
         if (fade_time > time)
@@ -4847,39 +4986,22 @@ float G_IndicatorsClass::OutText(const char *text, float x, float y, float sx, f
     igraph->DrawIndexedPrimitiveList(PT_TRIANGLELIST, num, __idx, num / 2, verts, LS3D_STREAM_TLVERTEX);
     if (flags & OUTTEXT_UNDERLINE)
     {
-        y += !font ? size * .9f : size * .8f;
-        verts[0].x = x;
-        verts[0].y = y;
-        verts[0].z = 0.0f;
-        verts[0].rhw = 1.0f;
-        verts[0].color = 0x7fff0000;
-        verts[0].u = 0.0f;
-        verts[0].v = 0.0f;
-        float end = cur_x + spacing;
-        verts[1].x = end;
-        verts[1].y = y;
-        verts[1].z = 0.0f;
-        verts[1].rhw = 1.0f;
-        verts[1].color = 0x7fff0000;
-        verts[1].u = 0.0f;
-        verts[1].v = 0.0f;
+        // One solid bar, as thick for the text's size as on PS2, where the original has two faint lines a pixel high
+        float top = (float)floor(y + (!font ? size * .9f : size * .8f) + .5f);
+        float bottom = (float)floor(size * .2f + .5f);
+        bottom = top + (bottom < 2.0f ? 2.0f : bottom);
+        for (int i = 0; i < 4; i++)
+        {
+            verts[i].x = i & 1 ? cur_x + spacing : x;
+            verts[i].y = i & 2 ? bottom : top;
+            verts[i].z = 0.0f;
+            verts[i].rhw = 1.0f;
+            verts[i].color = 0xfffa0000;
+            verts[i].u = 0.0f;
+            verts[i].v = 0.0f;
+        }
         igraph->SetTexture(NULL);
-        igraph->DrawPrimitiveList(PT_LINELIST, 1, verts, LS3D_STREAM_TLVERTEX);
-        verts[0].x = x;
-        verts[0].y = y - 1.0f;
-        verts[0].z = 0.0f;
-        verts[0].rhw = 1.0f;
-        verts[0].color = 0x7fff0000;
-        verts[0].u = 0.0f;
-        verts[0].v = 0.0f;
-        verts[1].x = end;
-        verts[1].y = y - 1.0f;
-        verts[1].z = 0.0f;
-        verts[1].rhw = 1.0f;
-        verts[1].color = 0x7fff0000;
-        verts[1].u = 0.0f;
-        verts[1].v = 0.0f;
-        igraph->DrawPrimitiveList(PT_LINELIST, 1, verts, LS3D_STREAM_TLVERTEX);
+        igraph->DrawPrimitiveList(PT_TRIANGLESTRIP, 2, verts, LS3D_STREAM_TLVERTEX);
     }
     return cur_x;
 }
@@ -4912,7 +5034,7 @@ void G_IndicatorsClass::DrawCursor(float x, float y)
     verts[0].color = 0xffffffff;
     verts[0].u = 20.0f / 256;
     verts[0].v = 233.0f / 256;
-    verts[1].x = x + 15.0f;
+    verts[1].x = x + 15.0f * screen_scale.y;
     verts[1].y = y;
     verts[1].z = 0.0f;
     verts[1].rhw = 1.0f;
@@ -4920,14 +5042,14 @@ void G_IndicatorsClass::DrawCursor(float x, float y)
     verts[1].u = 88.0f / 256;
     verts[1].v = 233.0f / 256;
     verts[2].x = x;
-    verts[2].y = y + 15.0f;
+    verts[2].y = y + 15.0f * screen_scale.y;
     verts[2].z = 0.0f;
     verts[2].rhw = 1.0f;
     verts[2].color = 0xffffffff;
     verts[2].u = 20.0f / 256;
     verts[2].v = 250.0f / 256;
-    verts[3].x = x + 15.0f;
-    verts[3].y = y + 15.0f;
+    verts[3].x = x + 15.0f * screen_scale.y;
+    verts[3].y = y + 15.0f * screen_scale.y;
     verts[3].z = 0.0f;
     verts[3].rhw = 1.0f;
     verts[3].color = 0xffffffff;

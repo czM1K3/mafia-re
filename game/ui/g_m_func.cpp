@@ -58,6 +58,8 @@
 #define TEXT_SAVED_GAME_INFO 0xaf
 
 // The loading screen's items, tables\menu\loadprogress.mnu (the names are ours)
+#define LOADPROGRESS_WINDOW 1
+#define LOADPROGRESS_BACKGROUND 0x63    // behind everything, the size of the screen
 #define LOADPROGRESS_SIDE 0x64          // the picture on the left, "loadbok.tga"
 #define LOADPROGRESS_MISSION_PICTURE 0x65
 #define LOADPROGRESS_LOGO 0x66          // "mafia.tga"
@@ -2174,17 +2176,7 @@ GM_LoadProgress::GM_LoadProgress(uint title, float mission_part, uchar *mission_
     title(title),
     mission_name(mission_name)
 {
-    switch (parheliaIndex)
-    {
-    case PARHELIA_DUAL:
-        menuScreenScale.x = igraph->Scrn_sx() / 1600.0f;
-        break;
-    case PARHELIA_TRIPLE:
-        menuScreenScale.x = igraph->Scrn_sx() / 2400.0f;
-        break;
-    default:
-        menuScreenScale.x = igraph->Scrn_sx() / 800.0f;
-    }
+    menuScreenScale.x = igraph->Scrn_sy() / 600.0f;
     menuScreenScale.y = igraph->Scrn_sy() / 600.0f;
 }
 
@@ -2223,6 +2215,7 @@ int GM_LoadProgress::OnCreate()
                 if (!_stricmp(defs[i].mission, mission_name ? (char *)mission_name : act_mission->GetMissionName()))
                 {
                     SetString(LOADPROGRESS_MISSION_PICTURE, (uchar *)defs[i].picture);
+                    ArrangePicture(defs[i].picture);
                     if (defs[i].name_id)
                         SetTextID(LOADPROGRESS_MISSION_NAME, defs[i].name_id);
                     break;
@@ -2235,6 +2228,54 @@ int GM_LoadProgress::OnCreate()
     SetHidden(LOADPROGRESS_DEBUG_TEXT, false);
     SetHidden(LOADPROGRESS_DEBUG_BAR, false);
     return 0;
+}
+
+// The loading screen is 4:3 and made for the game's own square pictures, as high as the screen and on its right; a
+// skyline with the logo and the bar covers the rest and the picture's left edge. A picture of another shape keeps the
+// proportions its file has (its texture is enlarged to powers of two), and the screen becomes as wide as it needs: up to
+// 4:3 it is beside the skyline as the game's own ones, a wider one reaches under it.
+void GM_LoadProgress::ArrangePicture(const char *name)
+{
+    char path[0x40];
+    ushort image_sx = 0, image_sy = 0;
+    uchar bpp = 0;
+    sprintf(path, strchr(name, '\\') ? "%s" : "maps\\%s", name);
+    if (igraph->GetImageInfo(path, image_sx, image_sy, bpp, 0, NULL) != I3D_OK || !image_sx || !image_sy ||
+        image_sx == image_sy)
+        return;
+    GM_Component *picture = FindComponentByID(LOADPROGRESS_MISSION_PICTURE);
+    if (!root || !picture)
+        return;
+    float page_sx = root->GetSx(), page_sy = picture->GetSy();
+    float sx = page_sy * image_sx / image_sy;
+    float new_sx = max(sx, min(sx, page_sx) + picture->rel_x);
+    float fit = min(1.0f, igraph->Scrn_sx() / new_sx);
+    for (std::vector<GM_Component *>::iterator it = components.begin(); it < components.end(); it++)
+    {
+        GM_Component *c = *it;
+        switch (c->GetId())
+        {
+        case LOADPROGRESS_WINDOW:
+        case LOADPROGRESS_BACKGROUND:
+            c->sx = new_sx;
+            break;
+        case LOADPROGRESS_MISSION_PICTURE:
+            c->rel_x = new_sx - sx;
+            c->sx = sx;
+            break;
+        case LOADPROGRESS_MISSION_NAME:
+        case LOADPROGRESS_TITLE:
+        case LOADPROGRESS_ABORT:
+            c->rel_x += new_sx - page_sx;
+            break;
+        }
+        c->rel_x *= fit;
+        c->rel_y *= fit;
+        c->sx *= fit;
+        c->sy *= fit;
+    }
+    root->rel_x = (igraph->Scrn_sx() - new_sx * fit) * .5f;
+    root->rel_y = (igraph->Scrn_sy() - page_sy * fit) * .5f;
 }
 
 // Returns 0, as PS2's: the vtable's entry is a folded copy of another file's, apart from the base's in-class one (its

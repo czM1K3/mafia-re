@@ -13,7 +13,9 @@
 #include "I3D/render/clipper.h"
 #include "I3D/render/render.h"
 #include "I3D/render/VBManager.h"
+#include "fusionfix.h"
 #include "IGraph/IGraph.h"
+#include "IGraph/Window.h"
 #include "rw_data.h"
 
 #include <string.h>
@@ -261,6 +263,15 @@ void I3D_projector::UpdateV()
         vis_flags &= ~(VISF_WBOUND_VALID | VISF_DEST_LIGHT_VALID | VISF_INV_MAT_VALID);
         sector = NULL;
     }
+}
+
+// The alpha of the modes that don't fade, 0 to 255. The original converts one below 1 unscaled, which hides the cars'
+// scratches; with the widescreen fix's setting the blended projectors get theirs.
+static inline float ConstantAlpha(uint mode, float alpha)
+{
+    if (mode == PROJECTOR_MODE_BLEND && LS3DGetFusion()->settings.car_scratches)
+        return (alpha < 0.0f ? 0.0f : alpha > 1.0f ? 1.0f : alpha) * 255.0f;
+    return alpha < 1.0f ? alpha : 255.0f;
 }
 
 // Queues the opaque and the transparent receivers' faces for m_RenderFGroup, the transparent ones by their center's
@@ -524,8 +535,7 @@ void I3D_projector::ProcessRecList()
             }
             break;
         default: {
-            // An alpha below 1 is converted unscaled (the original's too)
-            uint c = FloatToInt(alpha < 1.0f ? alpha : 255.0f) << 24 | FloatToInt(color.x * 255.0f) << 16 |
+            uint c = FloatToInt(ConstantAlpha(mode, alpha)) << 24 | FloatToInt(color.x * 255.0f) << 16 |
                 FloatToInt(color.y * 255.0f) << 8 | FloatToInt(color.z * 255.0f);
             for (i = num_verts; i--; v++, r++) {
                 v->pos = *r;
@@ -618,7 +628,7 @@ void I3D_projector::ProcessRecList()
             }
             break;
         default: {
-            uint c = FloatToInt(alpha < 1.0f ? alpha : 255.0f) << 24 | FloatToInt(color.x * 255.0f) << 16 |
+            uint c = FloatToInt(ConstantAlpha(mode, alpha)) << 24 | FloatToInt(color.x * 255.0f) << 16 |
                 FloatToInt(color.y * 255.0f) << 8 | FloatToInt(color.z * 255.0f);
             for (i = num_verts; i--; v++, r++) {
                 v->pos = *r;
@@ -639,6 +649,11 @@ void I3D_projector::ProcessRecList()
     if (projector_lock) {
         if (faces_alloc < ClippedFaceNum + ClippedFaceNumA) {
             faces_alloc = ClippedFaceNum + ClippedFaceNumA + 4;
+            // The original forgets the smaller block, whose owner C_IBManager clears after it is gone
+            if (ib.buffer) {
+                cIBMan.m_Free(ib);
+                ib.buffer = NULL;
+            }
             if (!cIBMan.m_Alloc(D3DUSAGE_SOFTWAREPROCESSING, faces_alloc * 3, ib)) {
                 faces_alloc = 0;
                 ib.buffer = NULL;
@@ -875,9 +890,9 @@ void I3D_projector::m_RenderFGroup(RENDER_FG_HELP_STRUCT *help)
     setNewCullState(D3DCULL_CCW);
     setNewClipState(TRUE);
     if (texture)
-        m_pD3DDevice8->SetTexture(0, texture->m_pD3DTexture8);
+        SetStageTexture(0, texture->m_pD3DTexture8);
     else
-        m_pD3DDevice8->SetTexture(0, material->GetTexture()->m_pD3DTexture8);
+        SetStageTexture(0, material->GetTexture()->m_pD3DTexture8);
     pGlobalIGraph->SetWorldMatrix(GetMatrix());
     setNewZBias(RsZBiasProjector);
     m_pD3DDevice8->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);

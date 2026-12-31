@@ -28,6 +28,8 @@
 #include "I3D/render/render.h"
 #include "I3D/mesh/lightmap.h"
 #include "IGraph/IGraph.h"
+#include "IGraph/Window.h"
+#include "I3D/render/Water.h"
 #include "rw_data.h"
 #include <vector>
 #include <algorithm>
@@ -1931,7 +1933,7 @@ void I3D_lit_object::m_RenderFGroup(RENDER_FG_HELP_STRUCT *help)
             m_pD3DDevice8->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_TFACTOR);
             setNewColorOp(D3DTOP_SELECTARG1);
             setNewAlphaState(ALPHASTATE_NONE);
-            m_pD3DDevice8->SetTexture(0, NULL);
+            SetStageTexture(0, NULL);
             reset |= RESET_COLORARG1;
         } else {
             if (mat->flags & MATF_ADDRESS_U_CLAMP) {
@@ -1959,13 +1961,13 @@ void I3D_lit_object::m_RenderFGroup(RENDER_FG_HELP_STRUCT *help)
             setNewCullState(mat->flags & MATF_TWO_SIDED ? D3DCULL_NONE : D3DCULL_CCW);
             if (help->texture) {
                 m_pD3DDevice8->SetTextureStageState(0, D3DTSS_COLORARG2, D3DTA_TFACTOR);
-                m_pD3DDevice8->SetTexture(0, help->texture->m_pD3DTexture8);
+                SetStageTexture(0, help->texture->m_pD3DTexture8);
                 reset |= RESET_COLORARG2;
             } else {
                 m_pD3DDevice8->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_TFACTOR);
                 setNewColorOp(D3DTOP_SELECTARG1);
                 setNewAlphaState(ALPHASTATE_NONE);
-                m_pD3DDevice8->SetTexture(0, NULL);
+                SetStageTexture(0, NULL);
                 reset |= RESET_COLORARG1;
             }
         }
@@ -1974,7 +1976,7 @@ void I3D_lit_object::m_RenderFGroup(RENDER_FG_HELP_STRUCT *help)
         SetVertexFormat(l->vb.buffer->vertex_format);
         m_pD3DDevice8->SetStreamSource(0, vb, l->vb.buffer->stride);
         m_pD3DDevice8->SetIndices(fg->ib.ib, l->vb.base);
-        m_pD3DDevice8->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, num_verts, fg->ib.base, fg->num_faces);
+        DrawVisualTriangles(num_verts, fg->ib.base, fg->num_faces);
         if (reset & RESET_COLORARG2)
             m_pD3DDevice8->SetTextureStageState(0, D3DTSS_COLORARG2, D3DTA_DIFFUSE);
         if (reset & RESET_COLORARG1)
@@ -1989,7 +1991,7 @@ void I3D_lit_object::m_RenderFGroup(RENDER_FG_HELP_STRUCT *help)
         num_verts = l->m_numLVertices;
         if (!mat) {
             setNewAlphaState(ALPHASTATE_NONE);
-            m_pD3DDevice8->SetTexture(0, NULL);
+            SetStageTexture(0, NULL);
         } else {
             if (mat->flags & MATF_ADDRESS_U_CLAMP) {
                 m_pD3DDevice8->SetTextureStageState(0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
@@ -2015,16 +2017,16 @@ void I3D_lit_object::m_RenderFGroup(RENDER_FG_HELP_STRUCT *help)
                 setNewAlphaState(ALPHASTATE_NONE);
             setNewCullState(mat->flags & MATF_TWO_SIDED ? D3DCULL_NONE : D3DCULL_CCW);
             if (help->texture)
-                m_pD3DDevice8->SetTexture(0, help->texture->m_pD3DTexture8);
+                SetStageTexture(0, help->texture->m_pD3DTexture8);
             else
-                m_pD3DDevice8->SetTexture(0, NULL);
+                SetStageTexture(0, NULL);
         }
         if (m_HardwareCaps & HWCAPS_HWTL)
             m_pD3DDevice8->SetTransform(D3DTS_WORLD, &GetGeoMatrix());
         SetVertexFormat(l->vb.buffer->vertex_format);
         m_pD3DDevice8->SetStreamSource(0, vb, l->vb.buffer->stride);
         m_pD3DDevice8->SetIndices(fg->ib.ib, l->vb.base);
-        m_pD3DDevice8->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, num_verts, fg->ib.base, fg->num_faces);
+        DrawVisualTriangles(num_verts, fg->ib.base, fg->num_faces);
         if (reset & RESET_ADDRESSU)
             m_pD3DDevice8->SetTextureStageState(0, D3DTSS_ADDRESSU, D3DTADDRESS_WRAP);
         if (reset & RESET_ADDRESSV)
@@ -2034,7 +2036,7 @@ void I3D_lit_object::m_RenderFGroup(RENDER_FG_HELP_STRUCT *help)
         if (m_HardwareCaps & HWCAPS_SINGLEPASS) {
             // The lightmap in the first stage, added to the vertices' colors, the texture in the second
             setNewColorOp(D3DTOP_ADD);
-            m_pD3DDevice8->SetTexture(0, help->env_texture->m_pD3DTexture8);
+            SetStageTexture(0, help->env_texture->m_pD3DTexture8);
             if (!mat) {
                 setNewColorOp1(D3DTOP_DISABLE);
                 setNewAlphaState(ALPHASTATE_NONE);
@@ -2064,7 +2066,7 @@ void I3D_lit_object::m_RenderFGroup(RENDER_FG_HELP_STRUCT *help)
                 setNewCullState(mat->flags & MATF_TWO_SIDED ? D3DCULL_NONE : D3DCULL_CCW);
                 if (help->texture) {
                     setNewColorOp1(m_Modulate2X);
-                    m_pD3DDevice8->SetTexture(1, help->texture->m_pD3DTexture8);
+                    SetStageTexture(1, help->texture->m_pD3DTexture8);
                 } else
                     setNewColorOp1(D3DTOP_DISABLE);
             }
@@ -2073,7 +2075,7 @@ void I3D_lit_object::m_RenderFGroup(RENDER_FG_HELP_STRUCT *help)
             SetVertexFormat(l->vb.buffer->vertex_format);
             m_pD3DDevice8->SetStreamSource(0, vb, l->vb.buffer->stride);
             m_pD3DDevice8->SetIndices(l->m_IB.ib, l->vb.base);
-            m_pD3DDevice8->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, num_verts, l->m_IB.base + help->first,
+            DrawVisualTriangles(num_verts, l->m_IB.base + help->first,
                 fg->num_faces);
             if (reset & RESET_TEXCOORDINDEX)
                 m_pD3DDevice8->SetTextureStageState(0, D3DTSS_TEXCOORDINDEX, 0);
@@ -2083,7 +2085,7 @@ void I3D_lit_object::m_RenderFGroup(RENDER_FG_HELP_STRUCT *help)
             if (m_CurrFogState == TRUE)
                 m_pD3DDevice8->SetRenderState(D3DRS_FOGENABLE, FALSE);
             if (!mat) {
-                m_pD3DDevice8->SetTexture(0, NULL);
+                SetStageTexture(0, NULL);
                 setNewAlphaState(ALPHASTATE_NONE);
             } else {
                 if (mat->flags & MATF_ADDRESS_U_CLAMP) {
@@ -2111,18 +2113,18 @@ void I3D_lit_object::m_RenderFGroup(RENDER_FG_HELP_STRUCT *help)
                 setNewCullState(mat->flags & MATF_TWO_SIDED ? D3DCULL_NONE : D3DCULL_CCW);
                 if (help->texture) {
                     m_pD3DDevice8->SetTextureStageState(0, D3DTSS_TEXCOORDINDEX, 1);
-                    m_pD3DDevice8->SetTexture(0, help->texture->m_pD3DTexture8);
+                    SetStageTexture(0, help->texture->m_pD3DTexture8);
                     setNewColorOp(D3DTOP_SELECTARG1);
                     reset |= RESET_TEXCOORDINDEX;
                 } else {
                     setNewColorOp(D3DTOP_SELECTARG1);
-                    m_pD3DDevice8->SetTexture(0, NULL);
+                    SetStageTexture(0, NULL);
                 }
             }
             SetVertexFormat(l->vb.buffer->vertex_format);
             m_pD3DDevice8->SetStreamSource(0, vb, l->vb.buffer->stride);
             m_pD3DDevice8->SetIndices(l->m_IB.ib, l->vb.base);
-            m_pD3DDevice8->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, num_verts, l->m_IB.base + help->first,
+            DrawVisualTriangles(num_verts, l->m_IB.base + help->first,
                 fg->num_faces);
             m_pD3DDevice8->SetTextureStageState(0, D3DTSS_TEXCOORDINDEX, 0);
             if (m_ProblemFlags & PROBLEM_NO_ADD)
@@ -2136,8 +2138,8 @@ void I3D_lit_object::m_RenderFGroup(RENDER_FG_HELP_STRUCT *help)
                 m_pD3DDevice8->SetRenderState(D3DRS_ZFUNC, D3DCMP_EQUAL);
             } else
                 setNewAlphaState(ALPHASTATE_NONE);
-            m_pD3DDevice8->SetTexture(0, help->env_texture->m_pD3DTexture8);
-            m_pD3DDevice8->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, num_verts, l->m_IB.base + help->first,
+            SetStageTexture(0, help->env_texture->m_pD3DTexture8);
+            DrawVisualTriangles(num_verts, l->m_IB.base + help->first,
                 fg->num_faces);
             m_pD3DDevice8->SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
             if (m_CurrFogState == TRUE) {
@@ -2149,7 +2151,7 @@ void I3D_lit_object::m_RenderFGroup(RENDER_FG_HELP_STRUCT *help)
                 m_pD3DDevice8->SetTextureStageState(0, D3DTSS_COLORARG2, D3DTA_TFACTOR);
                 setNewAlphaState(ALPHASTATE_BLEND);
                 setNewBlendState(BLENDSTATE_ALPHA);
-                m_pD3DDevice8->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, num_verts, l->m_IB.base + help->first,
+                DrawVisualTriangles(num_verts, l->m_IB.base + help->first,
                     fg->num_faces);
                 m_pD3DDevice8->SetTextureStageState(0, D3DTSS_COLORARG2, D3DTA_DIFFUSE);
                 m_pD3DDevice8->SetRenderState(D3DRS_FOGENABLE, TRUE);

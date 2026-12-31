@@ -16,6 +16,7 @@
 #include "ui/g_loadsave.h"
 #include "ui/g_textdb.h"
 #include "input/controls.h"
+#include "input/pad.h"
 #include "mission/Mission.h"
 #include "mission/game.h"
 
@@ -24,6 +25,7 @@
 #include "IGraph/IGraph.h"
 #include "I3D/I3D.h"
 #include "rw_data.h"
+#include "tools.h"
 
 // Its initializer starts the file (0x5e8d10)
 // GLOBAL: GAME 0x6bd888
@@ -754,6 +756,12 @@ struct S_menu_header
     uint unknown_c;                     // 0xc, 0 in every menu file
 };
 
+// Where the 4:3 menus' left edge is on the screen (the name is ours)
+static float MenuOffset()
+{
+    return (igraph->Scrn_sx() - igraph->Scrn_sy() * (4.0f / 3.0f)) * .5f;
+}
+
 // PS2's takes a char *, and looks into the menus it preloaded first; the PC's looks for the language's menu first,
 // tables\menu\<name>_<language>.mnu
 // FUNCTION: GAME 0x5ea370
@@ -803,12 +811,39 @@ void GM_Menu::CreateCompsByDef(const char *name)
         {
             root = component;
             parent = component;
-            component->rel_x += levyOkraj.x;
+            // The menus are 4:3, centred on a wide screen; a picture of the whole screen under a window covers it
+            if (design[i].sx >= 800.0f && component->GetType() == 'rect')
+                component->sx = (float)igraph->Scrn_sx();
+            else
+                component->rel_x += MenuOffset();
         }
+        else if (component->GetParent() == root && component->GetType() == 'wind' && root->GetType() == 'rect')
+            component->rel_x += MenuOffset();
         if (component->CanBeParent())
             parent = component;
     }
     delete[] design;
+}
+
+// Lays the menu and its parents out again after the screen's size changed from sx by sy
+void GM_Menu::ScreenResized(float old_sx, float old_sy)
+{
+    float scale = igraph->Scrn_sy() / old_sy;
+    float old_offset = (old_sx - old_sy * (4.0f / 3.0f)) * .5f;
+    for (GM_Menu *menu = this; menu; menu = menu->parent)
+    {
+        for (std::vector<GM_Component *>::iterator it = menu->components.begin(); it < menu->components.end(); it++)
+        {
+            GM_Component *c = *it;
+            bool backdrop = menu->root->GetType() == 'rect';
+            bool centered = backdrop ? c->GetParent() == menu->root && c->GetType() == 'wind' : c == menu->root;
+            c->rel_x = centered ? (c->rel_x - old_offset) * scale + MenuOffset() : c->rel_x * scale;
+            c->rel_y *= scale;
+            c->sx = backdrop && c == menu->root ? (float)igraph->Scrn_sx() : c->sx * scale;
+            c->sy *= scale;
+        }
+    }
+    menuScreenScale.x = menuScreenScale.y = igraph->Scrn_sy() / 600.0f;
 }
 
 // PS2's deletes the menu through its virtual destructor
@@ -1494,17 +1529,7 @@ uint GM_Menu::ExecuteMenu(GM_Menu *menu, bool tick_mission, bool)
     bool controls_read = false;
     if (!menu)
         return 0;
-    switch (parheliaIndex)
-    {
-    case PARHELIA_DUAL:
-        menuScreenScale.x = igraph->Scrn_sx() / 1600.0f;
-        break;
-    case PARHELIA_TRIPLE:
-        menuScreenScale.x = igraph->Scrn_sx() / 2400.0f;
-        break;
-    default:
-        menuScreenScale.x = igraph->Scrn_sx() / 800.0f;
-    }
+    menuScreenScale.x = igraph->Scrn_sy() / 600.0f;
     menuScreenScale.y = igraph->Scrn_sy() / 600.0f;
     mafiaIndicators.PushFlags();
     mafiaIndicators.SetFlags((mafiaIndicators.GetShowFlags() & (INDF_WIDESCREEN | INDF_FADE | INDF_SNIPER)) |
@@ -1517,10 +1542,14 @@ uint GM_Menu::ExecuteMenu(GM_Menu *menu, bool tick_mission, bool)
     while (!zz_globalReturnCode)
     {
         uint time = igraph->GetTimer(16, 249);
+        frame_number++;
         igraph->ProcessWinMessages();
+        CheckScreenResized();
         igraph->UpdateMouseData();
         igraph->UpdateKeyboardData();
-        uchar key = igraph->ReadKey();
+        // X on the pad drops an item in the inventory; elsewhere it is the car viewer's H
+        pad.SetScreenKey(activeMenuWindow && activeMenuWindow->flags & MENUF_INVENTORY_CLOSES ? DIK_X : DIK_H);
+        uchar key = pad.ReadKey(igraph->ReadKey(), PAD_MENU);
         for (int i = joy.size(); i--;)
             joy[i]->Update(JOY_UPDATE_RESET);
         if (activeMenuWindow && activeMenuWindow->flags & MENUF_INVENTORY_CLOSES)

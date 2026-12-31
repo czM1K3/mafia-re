@@ -38,6 +38,7 @@ struct S_player_savegame
 class C_player : public C_human
 {
     friend class C_game;
+    friend class C_free_camera;
 public:
     // What the player's model change adds (PS2 name), which C_human::_intern_ChangeModel calls
     void _intern_ChangeModel();
@@ -64,6 +65,9 @@ public:
     // The player's controls by the time passed, values and pressed C_controls::GetValues' (PS2 names; PS2's take its
     // G_ConsoleControls): on foot, driving, and shooting from a car's passenger seat
     void AI_walk(uint time, float *values, float *pressed);
+    // AI_walk's own part, with the values the free camera, the toggled crouching and the pad's stick have changed, and
+    // what crouching asks for (the names are ours)
+    void WalkControls(uint time, float *values, float *pressed);
     void AI_drive(uint time, float *values, float *pressed);
     void AI_car_fire(uint time, float *values, float *pressed);
     // The action button on foot and in a car (PS2 names)

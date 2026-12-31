@@ -18,6 +18,9 @@
 #include "mission/C_effects.h"
 #include "mission/Mission.h"
 #include "mission/game.h"
+#include "ui/g_indicators.h"
+#include "ui/g_menu.h"
+#include "fusionfix.h"
 
 #include <string.h>
 
@@ -33,16 +36,98 @@
 // are unnamed_71.cpp's, the original's object of their own. Open: the original's .bss has sound_table (788) before
 // sound_group (169), ours has them in bucket order.
 
+uint frame_number;
+
+// The screen's refresh rate, looked up again every second
+static int MonitorRate()
+{
+    static int rate = 60;
+    static uint last_time;
+    uint now = GetTickCount();
+    if (!last_time || now - last_time >= 1000)
+    {
+        last_time = now;
+        DEVMODE mode;
+        memset(&mode, 0, sizeof(mode));
+        mode.dmSize = sizeof(mode);
+        rate = 60;
+        if (EnumDisplaySettings(NULL, ENUM_CURRENT_SETTINGS, &mode) && mode.dmDisplayFrequency > 1)
+            rate = mode.dmDisplayFrequency;
+    }
+    return rate;
+}
+
+// The original waits until 16 ms have gone by. Whole milliseconds give no even 60 frames a second, so the wait goes by
+// the performance counter: a timer for the most of it, then a loop.
+uint LimitFrame(uint max_time)
+{
+    static double frequency, next;
+    static HANDLE timer;
+    // The SDK's headers have these for Windows NT 4 and later only
+    typedef BOOL (WINAPI *SET_TIMER)(HANDLE, const LARGE_INTEGER *, LONG, void *, void *, BOOL);
+    static SET_TIMER set_timer;
+    LARGE_INTEGER count;
+    frame_number++;
+    if (!frequency)
+    {
+        QueryPerformanceFrequency(&count);
+        frequency = (double)count.QuadPart;
+        // Windows 10's precise timer (CREATE_WAITABLE_TIMER_HIGH_RESOLUTION), where there is one
+        typedef HANDLE (WINAPI *CREATE_TIMER_EX)(SECURITY_ATTRIBUTES *, const char *, DWORD, DWORD);
+        HMODULE kernel = GetModuleHandle("kernel32.dll");
+        CREATE_TIMER_EX create = (CREATE_TIMER_EX)GetProcAddress(kernel, "CreateWaitableTimerExA");
+        set_timer = (SET_TIMER)GetProcAddress(kernel, "SetWaitableTimer");
+        if (create && set_timer)
+            timer = create(NULL, NULL, 2, 0x1f0003);
+    }
+    int limit = LS3DGetFusion()->settings.fps_limit;
+    if (limit < 0)
+        limit = MonitorRate();
+    if (limit)
+    {
+        double interval = frequency / limit;
+        QueryPerformanceCounter(&count);
+        // Started, or too late to catch up
+        if (!next || count.QuadPart > next + interval * 4)
+            next = (double)count.QuadPart;
+        while (count.QuadPart < next)
+        {
+            double rest = (next - count.QuadPart) / frequency;
+            if (rest > .001)
+            {
+                LARGE_INTEGER due;
+                due.QuadPart = -(__int64)((rest - .0003) * 1e7);
+                if (timer && set_timer(timer, &due, 0, NULL, NULL, FALSE))
+                    WaitForSingleObject(timer, INFINITE);
+                else if (rest > .003)
+                    Sleep(1);
+            }
+            QueryPerformanceCounter(&count);
+        }
+        next += interval;
+    }
+    return igraph->GetTimer(1, max_time);
+}
+
+void CheckScreenResized()
+{
+    S_fusion *fusion = LS3DGetFusion();
+    if (!fusion->resized)
+        return;
+    fusion->resized = false;
+    S_vector2 old_size = mafiaIndicators.GetScreenSize();
+    mafiaIndicators.ResolutionChanged();
+    if (GM_Menu::activeMenuWindow)
+        GM_Menu::activeMenuWindow->ScreenResized(old_size.x, old_size.y);
+}
+
 // GLOBAL: GAME 0x646f6c
 std::vector<S_sound_group> sound_group;
 
 // GLOBAL: GAME 0x646f50
 C_sound_table sound_table;
 
-// The AVI file first, the Bink file if there is no AVI file or it doesn't open. The video keeps its aspect ratio at the
-// screen's width (a band above and below), and on a screen more than twice or three times as wide as high it takes the
-// left half or the middle third: two or three monitors side by side. The original multiplies by 6 and 9 and divides
-// by 3 (lea, then the reciprocal multiply), which VC6 doesn't fold, so the source has * 6 / 3 and * 9 / 3.
+// The AVI file first, the Bink file if there is no AVI file or it doesn't open. The video keeps its aspect ratio.
 // FUNCTION: GAME 0x55d460
 bool PlayLogo(const char *name, float sx, float sy)
 {
@@ -89,22 +174,19 @@ bool PlayLogo(const char *name, float sx, float sy)
             return false;
         }
     }
-    int band = (int)(igraph->Scrn_sy() * (1.0f - sy / sx * (4.0f / 3.0f)));
+    // The video's shape is sy / sx of the 4:3 screen it was made for. FMVWidescreenMode makes it as large as the screen
+    // allows; without it a 4:3 screen in the middle of the wide one holds it.
+    float screen_sx = (float)igraph->Scrn_sx(), screen_sy = (float)igraph->Scrn_sy();
+    float aspect = sx / sy;
+    float width = min(screen_sx, screen_sy * aspect);
+    if (!LS3DGetFusion()->settings.fmv_fill)
+        width = min(width, screen_sy * (4.0f / 3.0f));
+    float height = width / aspect;
     RECT rc;
-    rc.left = 0;
-    rc.right = igraph->Scrn_sx();
-    rc.top = band / 2;
-    rc.bottom = igraph->Scrn_sy() - band;
-    if (igraph->Scrn_sx() > igraph->Scrn_sy() * 6 / 3)
-    {
-        rc.left = 0;
-        rc.right = igraph->Scrn_sx() / 2;
-    }
-    if (igraph->Scrn_sx() > igraph->Scrn_sy() * 9 / 3)
-    {
-        rc.left = igraph->Scrn_sx() / 3;
-        rc.right = igraph->Scrn_sx() / 3;
-    }
+    rc.left = (int)((screen_sx - width) * .5f + .5f);
+    rc.top = (int)((screen_sy - height) * .5f + .5f);
+    rc.right = (int)(width + .5f);
+    rc.bottom = (int)(height + .5f);
     show->SetRect(&rc);
     show->Play();
     show->RenderVideoUntilKeyPressOrEnd();

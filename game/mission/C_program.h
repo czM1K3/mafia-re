@@ -771,6 +771,8 @@ public:
     bool LeaveCompactBlock(bool up);
     // Runs the current command, and while run_through stays set the next ones (PS2 name)
     void CallProcess(uint time);
+    // CallProcess without its wait for the scripts' next 60th of a second
+    void CallProcessNow(uint time);
     // END's: goes back to the script's own commands where it ran another's (PS2 name), and the actor's state is
     // ACTSTATE_NONE
     void ClearAfterEnd();
@@ -822,6 +824,7 @@ protected:
     // Set by a command block's {, whose parameter gives the mode, cleared by its } (Process's, LeaveCompactBlock's)
     bool in_block;                      // 0x66
     uchar block_mode;                   // 0x67
+    uint waited;                        // the time of the frames CallProcess left out (the widescreen fix's)
 
 public:
     // Accessors for the code outside the class (the names are ours): inline at every call, no copy of them is left

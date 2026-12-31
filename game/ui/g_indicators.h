@@ -414,6 +414,17 @@ public:
     void CompassSetDestination(I3D_frame *frm);
     // The black bars above and below the picture, the picture's height a ratio of the screen's width
     void WideScreenSetRatio(float ratio);
+    // Whether a cutscene with its black bars shows (the widescreen fix's, as the next ones)
+    bool IsCutsceneFramed() const;
+    // The black bars, slid in and out over .35 s, instead of WideScreenSetOn's quads
+    void DrawCutsceneBorders();
+    // radar_scale between the Xbox radar's limits
+    float RadarZoom() const;
+    // The radar's round opening as geometry around the frame's quad, the city's map under its marks and the
+    // destination's cross in place of its lines
+    void DrawRadarMask(const TLVERTEX *frame);
+    void DrawRadarMap(const S_matrix &to_world, const S_vector2 &pos, const S_vector2 &size, float scale);
+    void DrawRadarDestination(const TLVERTEX *lines);
     // Shows or hides the black bars over time milliseconds, at once for 0 (the name is ours)
     void WideScreenSetOn(bool on, uint time);
     // Fades the screen in fade_color in or out over time milliseconds, at once for 0 (PS2 names): FadeInOutGetState is
@@ -556,6 +567,15 @@ public:
     {
         return show_flags;
     }
+    // Where the left edge of the 800x600 layout is, centred on the screen (the widescreen fix's)
+    float GetCenteredLeft() const
+    {
+        return (screen_size.x - 800.0f * screen_scale.x) * .5f;
+    }
+    const S_vector2 &GetScreenSize() const
+    {
+        return screen_size;
+    }
     const S_vector2 &GetScreenScale() const
     {
         return screen_scale;
@@ -609,7 +629,7 @@ extern S_vector2 levyOkraj;
 inline void G_IndicatorsClass::OutTextScaled(const char *text, float x, float y, float sx, float sy, uint color,
     uint flags, uint font, const char *stop)
 {
-    OutText(text, x * screen_scale.x + levyOkraj.x, y * screen_scale.y, sx * screen_scale.x, sy * screen_scale.y,
+    OutText(text, x * screen_scale.x + GetCenteredLeft(), y * screen_scale.y, sx * screen_scale.x, sy * screen_scale.y,
         color, flags, font, stop);
 }
 

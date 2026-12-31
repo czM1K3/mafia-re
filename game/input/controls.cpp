@@ -3,6 +3,8 @@
 
 #include "input/controls.h"
 #include "ui/g_textdb.h"
+#include "input/pad.h"
+#include "fusionfix.h"
 
 #include <math.h>
 #include <string.h>
@@ -307,11 +309,12 @@ void C_controls::Update(bool update_input)
     key_mask &= keys_down;
     key_mask = ~key_mask;
     key_mask ^= keys_down;
-    // The mouse's moves, clamped to the scale, as -1..1
-    if (fabs(mx) > mouse_scale[MOUSE_AXIS_X])
+    // The mouse's moves as -1..1, clamped to the scale. RawInputMouse lets the fast moves through: they are more than 1
+    bool clamped = !LS3DGetFusion()->settings.raw_mouse;
+    if (clamped && fabs(mx) > mouse_scale[MOUSE_AXIS_X])
         mx = mx > 0.0f ? mouse_scale[MOUSE_AXIS_X] : -mouse_scale[MOUSE_AXIS_X];
     mx /= mouse_scale[MOUSE_AXIS_X];
-    if (fabs(my) > mouse_scale[MOUSE_AXIS_Y])
+    if (clamped && fabs(my) > mouse_scale[MOUSE_AXIS_Y])
         my = my > 0.0f ? mouse_scale[MOUSE_AXIS_Y] : -mouse_scale[MOUSE_AXIS_Y];
     my /= mouse_scale[MOUSE_AXIS_Y];
     if (fabs(mz) > mouse_scale[MOUSE_AXIS_Z])
@@ -565,6 +568,8 @@ void C_controls::Update(bool update_input)
             break;
         }
     }
+    if (controls.size())
+        pad.UpdateControls(controls.begin(), values.begin(), pressed.begin(), controls.size());
 }
 
 // FUNCTION: GAME 0x4f1180

@@ -72,12 +72,15 @@ add_library(${engine} SHARED
     I3D/render/render.cpp
     I3D/render/T_l.cpp
     I3D/render/VBManager.cpp
+    I3D/render/Water.cpp
     IGraph/cpuid.c
     IGraph/Globals.cpp
+    IGraph/fusionfix.cpp
     IGraph/IGraph.cpp
     IGraph/IShow.cpp
     IGraph/IShowAC3.cpp
     IGraph/ITexture.cpp
+    IGraph/Window.cpp
     IGraph/mmgr.cpp
     ISound/IS_3Dlistener.cpp
     ISound/IS_3Dsound.cpp
@@ -178,13 +181,12 @@ if (MSVC_VERSION EQUAL 1200)
     target_link_libraries(${engine} PRIVATE kernel32 user32 gdi32 ole32 oleaut32 uuid d3d8 dxerr8 dinput8 dxguid
         ${s3tc} ${eaxguid} dsound strmiids strmbase winmm vorbisfile)
     # The original's link time (2003-06-24; 1.1's 2003-02-04, V3.93.2's 2003-01-22), in the PE header and the export
-    # directory, and two things that follow from functions the original's linker dropped, which the source can't all
-    # have: the copy it kept of each group of identical functions (folds.txt, folds_1_1.txt; the top-level
-    # CMakeLists.txt) and .reloc's VirtualSize, its count of the relocations of everything it loaded (ours has one
-    # more). V3.93.2 has 1.1's: its code is 1.1's, load4ds.cpp's functions 0x20 bytes lower.
+    # directory, and the copy its linker kept of each group of identical functions (folds.txt, folds_1_1.txt; the
+    # top-level CMakeLists.txt), which follows from functions it dropped and the source can't all have. .reloc keeps
+    # the linker's own VirtualSize: with the widescreen fix's code the section is larger than the original's, and
+    # Windows doesn't load a DLL away from its base if .reloc's last page is missing.
     if (LS3DF_1_1)
         fold_table(${engine} ${CMAKE_CURRENT_SOURCE_DIR}/folds_1_1.txt)
-        set(reloc_size 0xd084)
         if (LS3DF_3_93_2)
             set(timestamp 0x3e2e8c34)
         else()
@@ -192,14 +194,9 @@ if (MSVC_VERSION EQUAL 1200)
         endif()
     else()
         fold_table(${engine} ${CMAKE_CURRENT_SOURCE_DIR}/folds.txt)
-        set(reloc_size 0xd74e)
         set(timestamp 0x3ef851b2)
     endif()
-    if (MAFIA_FOLD_TABLES)
-        postlink(${engine} --timestamp ${timestamp} --reloc-size ${reloc_size})
-    else()
-        postlink(${engine} --timestamp ${timestamp})
-    endif()
+    postlink(${engine} --timestamp ${timestamp})
 else()
     # dxerr8.lib uses the CRT's old swprintf
     target_link_libraries(${engine} PRIVATE user32 winmm ole32 oleaut32 d3d8 dsound dinput8 ${s3tc} ${eaxguid} dxguid dxerr8

@@ -72,6 +72,7 @@
 #include "mission/C_effects.h"
 #include "ui/g_dabing.h"
 #include "vehicles/C_airplane.h"
+#include "tools.h"
 
 // CITYCACHING_TICK's time for C_cache_base_block::Tick: all of it at once (the name is ours)
 #define CITYCACHING_TICK_TIME 0xfffffff
@@ -94,7 +95,8 @@ C_program::C_program() :
     num_frame_regs(0),
     actor_regs(NULL),
     num_actor_regs(0),
-    ai_priority(.5f)
+    ai_priority(.5f),
+    waited(0)
 {
 }
 
@@ -2726,7 +2728,7 @@ void C_program::CallSubroutine()
     gosub_stack.clear();
     actor = NULL;
     run_through = true;
-    CallProcess(1);
+    CallProcessNow(1);
 }
 
 // The script's ends stop the search: its first command going up, its last going down
@@ -2763,9 +2765,41 @@ bool C_program::LeaveCompactBlock(bool up)
     return true;
 }
 
+// The scripts run a command a frame and drop what a wait overshoots, so their loops would run faster above 60 frames a
+// second (Free Ride Extreme's monster and bombs). They run 60 times a second there, with the time of the frames left out.
+void C_program::CallProcess(uint time)
+{
+    static uint last_frame = (uint)-1;
+    static bool run_frame = true;
+    static double credit = .5 / 60, last_time;
+    if (last_frame != frame_number)
+    {
+        last_frame = frame_number;
+        LARGE_INTEGER count, frequency;
+        QueryPerformanceCounter(&count);
+        QueryPerformanceFrequency(&frequency);
+        double now = (double)count.QuadPart / (double)frequency.QuadPart;
+        credit += last_time ? now - last_time : 1.0 / 60;
+        last_time = now;
+        if (credit > 2.0 / 60)
+            credit = 2.0 / 60;
+        run_frame = credit >= 1.0 / 60;
+        if (run_frame)
+            credit -= 1.0 / 60;
+    }
+    if (!run_frame)
+    {
+        waited += time;
+        return;
+    }
+    time += waited;
+    waited = 0;
+    CallProcessNow(time);
+}
+
 // The command before CMD_END runs is the last
 // FUNCTION: GAME 0x46ccb0
-void C_program::CallProcess(uint time)
+void C_program::CallProcessNow(uint time)
 {
     do
     {
@@ -4968,7 +5002,7 @@ void C_program::Process(uint time)
         if (!show)
             return;
         // STRING: GAME 0x6343b8
-        act_mission->GetGame()->OpenIShow("sounds\\music\\13 - Game Over.mp3", stream);
+        act_mission->GetGame()->OpenIShow("sounds\\music\\13 - Game Over.ogg", stream);
         show->Play();
         act_mission->GetGame()->IShowFade(stream, 0.0f, 1.0f, 1000);
         return;

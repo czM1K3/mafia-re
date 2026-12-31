@@ -26,6 +26,7 @@
 #include <string.h>
 
 #include "zero_vector.h"
+#include "fusionfix.h"
 
 // What records_data holds before a recording file is loaded (the name is ours)
 #define RECORDS_DATA_NONE ((uchar *)1)
@@ -1133,7 +1134,7 @@ bool C_recorder::RecLoadFull(const char *name)
         }
     }
     act_mission->GetGame()->EntityBlock(true, true);
-    act_mission->GetScene()->GetActiveCamera()->SetRange(.1f, 300.0f);
+    act_mission->GetScene()->GetActiveCamera()->SetRange(.1f, LS3DGetFusion()->settings.GetDrawDistance(300.0f));
     mafiaIndicators.SubtitlesClear();
     mafiaIndicators.AddFlags(INDF_CUTSCENE);
     SetWBuffer(false);

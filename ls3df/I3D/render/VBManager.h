@@ -13,6 +13,9 @@
 // 1.1's buffers keep their blocks in a std::list and no list of the locked buffers: a buffer stays locked until
 // C_VBManager::m_UnlockAllVBuffers unlocks every buffer, always with D3DLOCK_NOSYSLOCK.
 
+// Locks all of a buffer; if the device refuses, *data gets other memory (Window.cpp, not in the original)
+void LockWholeBuffer(IDirect3DVertexBuffer8 *vb, uchar **data, uint flags);
+
 // A block of a C_VBuffer, free or given out
 struct VBBlock {
     COMPLETE_VB_STRUCT *owner;          // whom it is given out to (cleared when the buffer goes)
@@ -141,7 +144,7 @@ inline uchar *C_VBuffer::m_Lock(int index, uint lock_flags)
         vb->Unlock();
     }
     flags = lock_flags;
-    vb->Lock(0, 0, &data, lock_flags);
+    LockWholeBuffer(vb, &data, lock_flags);
     if (lock_index < 0) {
         lock_index = cVBMan.NumLockedBuffers();
         cVBMan.locked_buffers.push_back(this);
@@ -159,7 +162,7 @@ inline uchar *C_VBuffer::m_Lock(int index, uint lock_flags)
     uchar *&d = data;
     if (data)
         return d + stride * index;
-    vb->Lock(0, 0, &d, lock_flags);
+    LockWholeBuffer(vb, &d, lock_flags);
     return data + stride * index;
 }
 #endif

@@ -247,6 +247,76 @@ int EXPORT dtaOpen(const char *file_name, bool force_dta)
     return handle;
 }
 
+// The widescreen fix's, not in the original: the patch's archive a8.dta has models of the characters whose moving eyes
+// are gone, painted on the faces. Whether the archive is a8.dta, the file one of these and one of the later archives
+// a2.dta with the first release's.
+static bool IsReplacedModel(int handle_index, const char *name, uint hash)
+{
+    static const char *const models[] =
+    {
+        "FRANKHIGH", "MORELLOHIGH", "NORMANHIGH", "PAULIECORPSE", "PAULIECTHIGH", "PAULIEHIGH", "PAULIEHIGHBLOOD",
+        "RALPHHIGH", "SALIERIHIGH", "SALIERIHIGH2", "SAMHIGH", "SAMHIGHBLOOD1", "SAMHIGHBLOOD2", "SAMHIGHBLOOD3",
+        "SAMHIGHBLOOD4", "SARAH2", "SARAH2HIGH", "SARAH2HIGHNAHA", "TOMMYDELNIKHIGH", "TOMMYHIGH", "TOMMYHIGHBLOOD",
+        "TOMMYHIGHCOATHAT", "TOMMYHIGHHAT", "TOMMYNAHAC", "TOMMYOLD", "TOMMYOLDBLOOD", "TOMMYRUKAV",
+        "TOMMYTAXIDRIVERHIGH", "VINCENZOHIGH",
+    };
+    // The archives' keys as S_HANDLE has them
+    const __int64 key_a8 = 0xd8dd8fac5324ace5;
+    const __int64 key_a2 = 0x82a1c97b2d5085d4;
+    if (v_handle[handle_index].key != key_a8)
+    {
+        return false;
+    }
+
+    static int enabled = -1;
+    if (enabled < 0)
+    {
+        char path[MAX_PATH];
+        path[0] = '\0';
+        GetModuleFileNameA(NULL, path, sizeof(path) - 20);
+        char *slash = strrchr(path, '\\');
+        strcpy(slash ? slash + 1 : path, "Mafia.FusionFix.ini");
+        enabled = GetPrivateProfileIntA("GRAPHICS", "RestoreEyeAnimations", 1, path) != 0;
+    }
+    if (!enabled || strncmp(name, "MODELS\\", 7) != 0)
+    {
+        return false;
+    }
+
+    int i;
+    for (i = 0; i < sizeof(models) / sizeof(*models); i++)
+    {
+        int len = strlen(models[i]);
+        if (strncmp(name + 7, models[i], len) == 0 && strcmp(name + 7 + len, ".4DS") == 0)
+        {
+            break;
+        }
+    }
+    if (i == sizeof(models) / sizeof(*models))
+    {
+        return false;
+    }
+
+    int name_length = strlen(name);
+    const char *name_end = name_length > DTA_TABLE_NAME_LENGTH ? name + name_length - DTA_TABLE_NAME_LENGTH : name;
+    for (int h = handle_index + 1; h < v_handle.size(); h++)
+    {
+        if (v_handle[h].key != key_a2)
+        {
+            continue;
+        }
+        for (int j = 0; j < v_handle[h].file_table.size(); j++)
+        {
+            if (v_handle[h].file_table[j].hash == hash &&
+                strncmp(v_handle[h].file_table[j].file_name, name_end, DTA_TABLE_NAME_LENGTH) == 0)
+            {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 // FUNCTION: RWDATA 0x10001b90
 int OpenFromDTA(const char *file_name)
 {
@@ -270,6 +340,10 @@ int OpenFromDTA(const char *file_name)
     for (int h = 0; h < handle_count; h++)
     {
         uint entry_count = v_handle[h].file_table.size();
+        if (IsReplacedModel(h, file_name_upper, hash))
+        {
+            continue;
+        }
 
         // A local for the result and a block for the search, as in the PS2 build: with GetFirstIndex assigned to j
         // itself, or `if (first == -1) continue;`, VC6 allocates the registers differently

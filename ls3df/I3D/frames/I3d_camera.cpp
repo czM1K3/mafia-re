@@ -3,6 +3,9 @@
 // the header's zero vector's $E (0x1000de50). Names are the PS2 build's unless noted.
 #include "I3D/I3D.h"
 #include "IGraph/IGraph.h"
+#include "IGraph/Window.h"
+#include "I3D/render/Water.h"
+#include "fusionfix.h"
 
 // FUNCTION: LS3DF 0x1000b0c0
 // FUNCTION: LS3DF11 0x1000ac60
@@ -83,6 +86,59 @@ LS3D_RESULT I3D_camera::Duplicate(I3D_frame *const frame)
     return I3D_OK;
 }
 
+// The widescreen fix's half of a field of view (not in the original). The game's angles are across a 4:3 picture: a
+// wider one shows the same height and more at the sides. A cutscene's shows what the original leaves between its black
+// bars, which here lie elsewhere (common/fusionfix.h).
+float I3D_camera::HalfFOV(float fov) const
+{
+    S_fusion *fusion = LS3DGetFusion();
+    if (!IsGameWindow())
+        return fov * .5f;
+    float sx = (float)pGlobalIGraph->Scrn_sx();
+    float sy = (float)pGlobalIGraph->Scrn_sy();
+    double scale = sx / sy / (4.0 / 3.0);
+    if (fusion->cutscene && !fusion->settings.wide_cutscene_fov) {
+        float height = 801.0f * fusion->cutscene_ratio;
+        double visible = 1.0;
+        if (fusion->settings.cutscene_borders & BORDERS_LETTERBOX) {
+            float s = sx / 800.0f;
+            if (sy / (height + 1.0f) < s)
+                s = sy / (height + 1.0f);
+            visible = height * s / sy;
+        }
+        scale *= height / 600.0f / visible;
+    }
+    double a = atan(tan(fov * .5) * scale);
+    if (this == fusion->gameplay_camera && !fusion->cutscene) {
+        a *= fusion->settings.fov_factor;
+        if (a < .005)
+            a = .005;
+        if (a > PI * 75.0 / 180.0)
+            a = PI * 75.0 / 180.0;
+    }
+    return (float)a;
+}
+
+// Makes the projection again if the picture or what the camera shows has changed since (not in the original)
+void I3D_camera::RefreshProjection()
+{
+    if (orthogonal || !IsGameWindow())
+        return;
+    S_fusion *fusion = LS3DGetFusion();
+    float aspect = (float)pGlobalIGraph->Scrn_sx() / (float)pGlobalIGraph->Scrn_sy();
+    if (IsScreenResized() && (this == fusion->gameplay_camera || fusion->cutscene) &&
+            fabs(aspect_ratio - aspect) > .00001f)
+        aspect_ratio = aspect;
+    else {
+        float a = HalfFOV(fov_a), near_a = HalfFOV(near_fov_a);
+        float w = (float)cos(a) / (float)sin(a), near_w = (float)cos(near_a) / (float)sin(near_a);
+        if (fabs(m_proj(0, 0) - w) <= w * .00001f && fabs(m_near_proj(0, 0) - near_w) <= near_w * .00001f)
+            return;
+    }
+    UpdateProjMatrix();
+    Update();
+}
+
 // The projections: the view's from the field of view or the ortho scale and the range, the backdrop's the same with the
 // scene's backdrop range (without a scene 10 times the near and 1000 times the far clipping plane), and the near one's
 // from the near field of view and range (orthogonal: the view's with the near plane moved). The backdrop's elements are
@@ -116,7 +172,7 @@ void I3D_camera::UpdateProjMatrix()
         m_near_proj = m_proj;
         m_near_proj(3, 2) = -r1 * near_ncp;
     } else {
-        float a = fov_a * .5f;
+        float a = HalfFOV(fov_a);
         float w = (float)cos(a) / (float)sin(a);
         float h = w * aspect_ratio;
         m_proj(0, 0) = w;
@@ -139,7 +195,7 @@ void I3D_camera::UpdateProjMatrix()
             m_bd_proj.m[3][2] = -q1 * ncp * 10.0f;
         }
         memset(&m_near_proj, 0, sizeof(m_near_proj));
-        a = near_fov_a * .5f;
+        a = HalfFOV(near_fov_a);
         w = (float)cos(a) / (float)sin(a);
         h = w * aspect_ratio;
         m_near_proj(0, 0) = w;
@@ -247,6 +303,10 @@ void I3D_camera::SetAspectRatio(float aspect)
 // FUNCTION: LS3DF11 0x1000b570
 void I3D_camera::UpdateSector()
 {
+    // The water's mirrored camera keeps its projection and the camera's sector
+    if (this == pReflectionCamera)
+        return;
+    RefreshProjection();
     if (scene) {
         UpdateWMatrix();
         sector = scene->GetSector(m_Matrix(3), sector);

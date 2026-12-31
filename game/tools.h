@@ -11,6 +11,13 @@ class I3D_frame;
 class I3D_sound;
 class C_actor;
 
+// The frame limiter (FPSLimit, common/fusionfix.h): waits for the next frame's time, counts it in frame_number and
+// returns the milliseconds since the last one, 1 to max_time
+uint LimitFrame(uint max_time);
+extern uint frame_number;
+// Lays the HUD and the open menus out again when the window got another size
+void CheckScreenResized();
+
 // A period ticked with the game's time (the name is ours; PS2 has it inline, without a symbol), 8 bytes: the game, the
 // police (C_shvestky) and the force feedback have them, 200 ms unless set otherwise. PS2's C_shvestky::Tick adds the
 // time and, once it is past the period, subtracts the period and does the work.

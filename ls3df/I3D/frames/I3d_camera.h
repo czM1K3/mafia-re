@@ -12,6 +12,8 @@
 class I3D_camera : public I3D_frame {
     // The driver's CreateFrame makes it and its Render updates its sector
     friend class I3D_driver;
+    // The water's reflection updates its mirrored copy of the camera (render/Water.cpp)
+    friend void RenderWaterReflection(I3D_scene *scene);
     I3D_camera();
     ~I3D_camera();
 
@@ -31,6 +33,9 @@ public:
     void UpdateProjMatrix();
 private:
     void UpdateSector();
+    // The widescreen fix's, not in the original
+    float HalfFOV(float fov) const;
+    void RefreshProjection();
 
 public:
     // Defined behind the class (the game's copy follows the object's GetMesh)

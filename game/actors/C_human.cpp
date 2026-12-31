@@ -16,6 +16,8 @@
 #include "g_material.h"
 #include "ai/jp_ai_entity.h"
 #include "input/C_ff_manager.h"
+#include "camera/free_camera.h"
+#include "input/pad.h"
 #include "ijoy.h"
 #include "mission/C_effects.h"
 #include "ui/g_indicators.h"
@@ -4099,6 +4101,8 @@ bool C_human::Hit(int type, const S_vector &dir, const S_vector &pos, const S_ve
     if (heavy && part > HIT_PART_LEG_L)
         fall = true;
     fire_held = false;
+    if (act_mission->GetGame()->GetPlayer() == this)
+        pad.Vibrate(VIBRATION_HIT);
     if (ff_manager.IsHumanEffects() && act_mission->GetGame()->GetPlayer() == this) {
         float gain = damage * .033333f;
         if (gain > 1.0f)
@@ -4730,6 +4734,7 @@ void C_human::PoseInterpolate(uint time)
 // FUNCTION: GAME 0x579630
 bool C_human::PoseSetPoseNormal(S_vector pos)
 {
+    free_camera.LimitTarget(this, 1.2f, pos);
     if (using_car)
         return false;
     if (car && car->GetType() == ACTOR_CAR && seat != -1)
@@ -4771,6 +4776,7 @@ bool C_human::PoseSetPoseNormal(S_vector pos)
 // FUNCTION: GAME 0x579ea0
 bool C_human::PoseSetPoseAimed(S_vector pos)
 {
+    free_camera.LimitTarget(this, .8f, pos);
     if (using_car)
         return false;
     if (car && car->GetType() == ACTOR_CAR && seat != -1)
@@ -5329,6 +5335,8 @@ void C_human::MovementIntern(uint time)
                         step_sound->SetOn(true);
                         step_sound->SetVolume(1.0f);
                     }
+                    if (act_mission->GetGame()->GetPlayer() == this)
+                        pad.Vibrate(VIBRATION_LANDING);
                     if (ff_manager.IsHumanEffects() && act_mission->GetGame()->GetPlayer() == this) {
                         float gain = fall * .1f;
                         if (gain > 1.0f)

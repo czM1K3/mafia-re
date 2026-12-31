@@ -17,6 +17,8 @@
 #include "I3D/I3d_math.h"
 #include <algorithm>
 #include "IGraph/IGraph.h"
+#include "IGraph/Window.h"
+#include "I3D/render/Water.h"
 #include "I3D/I3D.h"
 #include "I3D/render/IBManager.h"
 #include "I3D/render/VBManager.h"
@@ -665,9 +667,9 @@ LS3D_RESULT IGraph::CreateITexture(const char *name, const char *alpha_name, uin
 bool IGraph::SetTexture(ITexture *texture)
 {
     if (!texture)
-        return m_pD3DDevice8->SetTexture(0, NULL) >= 0 ? true : false;
+        return SetStageTexture(0, NULL) >= 0 ? true : false;
     IDirect3DTexture8 *d3d_texture = texture->m_pD3DTexture8;
-    return m_pD3DDevice8->SetTexture(0, d3d_texture) >= 0 ? true : false;
+    return SetStageTexture(0, d3d_texture) >= 0 ? true : false;
 }
 
 // FUNCTION: LS3DF 0x1006c800
@@ -954,7 +956,8 @@ void IGraph::SetState(DX_STATE state, uint value)
         if (m_CurrZBias == value)
             break;
         m_CurrZBias = value;
-        m_pD3DDevice8->SetRenderState(D3DRS_ZBIAS, value);
+        // As setNewZBias (render.h), the original sets value itself
+        m_pD3DDevice8->SetRenderState(D3DRS_ZBIAS, value ? 16 : 0);
         break;
     case DXS_ADDRESSU:
         if (m_CurrAddressU == value)
@@ -1081,6 +1084,7 @@ void IGraph::EndScene()
 void IGraph::Present()
 {
     UpdateAllTerminatedBuffs();
+    UpdateGameWindow();
     if (m_ShowFPS) {
         m_FPSCounter++;
         if ((int)(timeGetTime() - m_FPSTimer) >= 1000) {
@@ -1164,6 +1168,7 @@ LS3D_RESULT IGraph::DrawPrimitiveList(PRIMITIVE_TYPE type, uint num_prims, const
             m_pD3DDevice8->SetVertexShader(D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_SPECULAR | D3DFVF_TEX1);
         }
         stride = sizeof(LS3D_TLVERTEX);
+        verts = ScaleTransformedVertices(&d3d_type, &num_prims, verts);
         break;
     default:
         return I3DERR_INVALIDPARAMS;
@@ -1271,6 +1276,9 @@ LS3D_RESULT IGraph::DrawIndexedPrimitiveList(PRIMITIVE_TYPE type, uint num_verts
 // FUNCTION: LS3DF11 0x1006aaf0
 LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
 {
+    LRESULT result;
+    if (GameWindowMessage(hwnd, msg, wparam, lparam, &result))
+        return result;
     switch (msg) {
     case WM_DESTROY:
         PostQuitMessage(0);
@@ -1513,17 +1521,23 @@ LS3D_RESULT ResetDevice(bool reset)
 {
     if (m_StateBlock)
         m_pD3DDevice8->DeleteStateBlock(m_StateBlock);
+    // Not again if the reset fails
+    m_StateBlock = 0;
     cVBMan.m_FreeAllVRAMVBuffers();
     cIBMan.m_FreeAllVRAMIBuffers();
     if (m_InitDesc.flags & IGRAPH_RENDER_THREAD)
         ReleaseAllManagedTextures();
     HRESULT hr;
+    ReleaseWater(false);
     if (reset) {
         hr = m_pD3DDevice8->Reset(&m_D3DPresentParams);
         if (FAILED(hr)) {
             DX_ERROR(hr, 1644);
             return I3DERR_GENERIC;
         }
+        // The device has forgotten the vertex format and the filters
+        m_CurrVertexFormat = (VERTEX_FORMAT)-1;
+        ResetStageFilters();
         if ((m_HardwareCaps & HWCAPS_HWTL) && !m_GlobalComplVBStr.vb) {
             if (!cVBMan.m_Alloc(D3DFVF_XYZ | D3DFVF_DIFFUSE | D3DFVF_TEX1, D3DUSAGE_DYNAMIC | D3DUSAGE_WRITEONLY,
                     sizeof(LVERTEX), IGRAPH_VB_SIZE, m_GlobalComplVBStr, VF_LVERTEX, false))
@@ -1645,6 +1659,7 @@ LS3D_RESULT IGraph::Init(IGRAPH_INIT_DESC *desc)
     if (!desc)
         return I3DERR_INVALIDPARAMS;
     m_InitDesc = *desc;
+    PrepareGameWindow(&m_InitDesc);
     Close();
     memset(&volumeStats, 0, sizeof(volumeStats));
     WNDCLASSEXA wc;
@@ -1655,7 +1670,7 @@ LS3D_RESULT IGraph::Init(IGRAPH_INIT_DESC *desc)
     wc.cbWndExtra = 0;
     wc.hInstance = m_InitDesc.hinstance;
     wc.hIcon = NULL;
-    wc.hCursor = LoadCursorA(NULL, IDC_ARROW);
+    wc.hCursor = LoadGameCursor();
     wc.hbrBackground = (HBRUSH)GetStockObject(BLACK_BRUSH);
     wc.lpszMenuName = NULL;
     wc.lpszClassName = "LS3D";
@@ -1675,6 +1690,13 @@ LS3D_RESULT IGraph::Init(IGRAPH_INIT_DESC *desc)
             m_InitDesc.width, m_InitDesc.height, GetDesktopWindow(), NULL, wc.hInstance, NULL);
         if (!m_MainHWnd)
             return I3DERR_GENERIC;
+        UpdateWindow(m_MainHWnd);
+    } else if (IsGameWindow()) {
+        m_MainHWnd = CreateGameWindow(wc.hInstance);
+        if (!m_MainHWnd) {
+            dbgPrintf("IGraph::Init() - Error create m_MainHWnd !!");
+            return I3DERR_GENERIC;
+        }
         UpdateWindow(m_MainHWnd);
     } else {
         int frame_x = GetSystemMetrics(SM_CXFIXEDFRAME);
@@ -2021,6 +2043,7 @@ LS3D_RESULT IGraph::Init(IGRAPH_INIT_DESC *desc)
         dbgPrintf("\nIGraph::Init() - Warning. SLOW REFERENCE RASTERIZER used !!\n");
         m_D3DDevType = D3DDEVTYPE_REF;
     }
+    PreparePresentParams();
     hr = m_pD3D8->CreateDevice(m_InitDesc.adapter, m_D3DDevType, m_MainHWnd, (m_HardwareCaps & HWCAPS_HWTL ?
         D3DCREATE_MIXED_VERTEXPROCESSING : D3DCREATE_SOFTWARE_VERTEXPROCESSING) | D3DCREATE_MULTITHREADED,
         &m_D3DPresentParams, &m_pD3DDevice8);
@@ -2028,15 +2051,15 @@ LS3D_RESULT IGraph::Init(IGRAPH_INIT_DESC *desc)
         DX_ERROR(hr, 2547);
         return I3DERR_GENERIC;
     }
-    m_pD3DDevice8->SetTextureStageState(0, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
+    SetStageFilter(0, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
     m_pD3DDevice8->SetTextureStageState(0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
-    m_pD3DDevice8->SetTextureStageState(0, D3DTSS_MIPFILTER, D3DTEXF_POINT);
-    m_pD3DDevice8->SetTextureStageState(1, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
+    SetStageFilter(0, D3DTSS_MIPFILTER, D3DTEXF_POINT);
+    SetStageFilter(1, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
     m_pD3DDevice8->SetTextureStageState(1, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
-    m_pD3DDevice8->SetTextureStageState(1, D3DTSS_MIPFILTER, D3DTEXF_POINT);
+    SetStageFilter(1, D3DTSS_MIPFILTER, D3DTEXF_POINT);
     m_pD3DDevice8->SetRenderState(D3DRS_DITHERENABLE, TRUE);
     m_pD3DDevice8->SetRenderState(D3DRS_ZENABLE, D3DZB_TRUE);
-    if (m_InitDesc.flags & (IGRAPH_FSAA2 | IGRAPH_FSAA4))
+    if (m_D3DPresentParams.MultiSampleType != D3DMULTISAMPLE_NONE)
         m_pD3DDevice8->SetRenderState(D3DRS_MULTISAMPLEANTIALIAS, TRUE);
     if (!(m_HardwareCaps & HWCAPS_HWTL))
         m_pD3DDevice8->SetRenderState(D3DRS_SOFTWAREVERTEXPROCESSING, TRUE);
@@ -2172,6 +2195,8 @@ IGRAPH_INIT_DESC *IGraph::GetResInitDesc()
 // FUNCTION: LS3DF11 0x1006d230
 void IGraph::Close()
 {
+    CloseGameWindow();
+    ReleaseWater(true);
     ClipCursor(NULL);
     if ((m_InitDesc.flags & IGRAPH_RENDER_THREAD) && m_TextureManagerThreadCanRun) {
         m_TextureManagerThreadCanRun = false;
@@ -2830,6 +2855,7 @@ LS3D_RESULT IGraph::UpdateKeyboardData()
         if ((m_KeyboardData[DIK_F11] & 0x80) && !(m_OldKeyboardData[DIK_F11] & 0x80))
             m_F11Toggle = !m_F11Toggle;
     }
+    ReadWindowKeys(m_KeyboardData);
     return I3D_OK;
 }
 

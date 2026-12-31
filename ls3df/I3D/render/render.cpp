@@ -9,6 +9,7 @@
 #include "I3D/render/IBManager.h"
 #include "I3D/render/render.h"
 #include "I3D/render/VBManager.h"
+#include "I3D/render/Water.h"
 #include "IGraph/IGraph.h"
 #include "ISound/ISound.h"
 #include <mmsystem.h>
@@ -298,6 +299,7 @@ LS3D_RESULT I3D_driver::Render(I3D_scene *scene)
                 rendering = false;
             return I3DERR_GENERIC;
         }
+        RenderWaterReflection(scene);
         if (scene->cb_flags & 1 << SCN_CALLBACK_PRE_RENDER) {
             I3D_camera *cam = pCurrentCamera;
             renderCB = true;
@@ -501,7 +503,7 @@ LS3D_RESULT I3D_driver::Render(I3D_scene *scene)
     ProcessPortals(scene);
     ProcessOccluders(scene);
 
-    if (!renderCB && renderState[RS_DRAWVISUALS]) {
+    if ((!renderCB || renderReflection) && renderState[RS_DRAWVISUALS]) {
         // The backdrop, behind everything, sorted far to near from the camera
         if (scene->primary_sector->sct_flags & SCTF_VISIBLE) {
             pViewProjMatrix = &pCurrentCamera->m_bd_view_proj;
@@ -773,6 +775,9 @@ static void VisualProc(I3D_visual *vis)
         vis->m_AddFGroups();
         break;
     case I3D_VISUAL_LENSF: {
+        // Not those the water's reflection meets
+        if (renderReflection)
+            break;
         I3D_lensflare *lf = (I3D_lensflare *)vis;
         if (!AddFGHlpStruct.scene->lensflares.exist(lf)) {
             lf->m_RefCount++;

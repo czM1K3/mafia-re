@@ -13,7 +13,9 @@
 #include "I3D/render/clipper.h"
 #include "I3D/render/render.h"
 #include "I3D/render/VBManager.h"
+#include "fusionfix.h"
 #include "IGraph/IGraph.h"
+#include "IGraph/Window.h"
 
 #include <string.h>
 
@@ -703,6 +705,9 @@ bool I3D_shadow::UpdateShadowTexture()
     if (shd_flags & SHDF_NONE)
         return false;
     if (!texture) {
+        // The most the filtered rasterizer's buffer holds (the widescreen fix's)
+        if (LS3DGetFusion()->settings.shadow_resolution == 128)
+            size_x = size_y = 128;
         texture = pGlobalIGraph->CreateITexture();
         if (texture->Create(NULL, NULL, ITC_USE_ALPHA | ITC_FILL | ITC_EMPTY, (ushort)size_x, (ushort)size_y, 0) < 0) {
             shd_flags |= SHDF_NONE;
@@ -1082,6 +1087,11 @@ oom:
             if (shadow->shadow_lock == I3DLOCK_RECEIVERS) {
                 if (faces_alloc < ClippedFaceNum + ClippedFaceNumA) {
                     faces_alloc = ClippedFaceNum + ClippedFaceNumA + 4;
+                    // As the projector's ProcessRecList
+                    if (ib.buffer) {
+                        cIBMan.m_Free(ib);
+                        ib.buffer = NULL;
+                    }
                     if (!cIBMan.m_Alloc(D3DUSAGE_SOFTWAREPROCESSING, faces_alloc * 3, ib)) {
                         faces_alloc = 0;
                         ib.buffer = NULL;
@@ -1138,7 +1148,7 @@ void ShadowVisual::m_RenderFGroup(RENDER_FG_HELP_STRUCT *help)
     setNewBlendState(BLENDSTATE_ALPHA);
     setNewCullState(D3DCULL_CCW);
     setNewClipState(TRUE);
-    m_pD3DDevice8->SetTexture(0, shadow->texture->m_pD3DTexture8);
+    SetStageTexture(0, shadow->texture->m_pD3DTexture8);
     pGlobalIGraph->SetWorldMatrix(GetMatrix());
     m_pD3DDevice8->SetTextureStageState(0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
     m_pD3DDevice8->SetTextureStageState(0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);

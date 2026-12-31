@@ -495,6 +495,7 @@ struct tgcPanak2
 // VTABLE: GAME 0x6256f8
 class C_human : public C_actor
 {
+    friend class C_free_camera;
 public:
     // The corners a human looks, fires and breathes around (PS2 C_human::E_corner_view; the values aren't known yet)
     enum E_corner_view

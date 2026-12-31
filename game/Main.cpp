@@ -29,6 +29,7 @@
 #include "input/C_ff_manager.h"
 #include "mission/C_program.h"
 #include "input/controls.h"
+#include "input/pad.h"
 #include "ui/console.h"
 #include "g_lines.h"
 #include "tools.h"
@@ -46,6 +47,8 @@
 #include "ijoy.h"
 #include "rw_data.h"
 #include "res/resource.h"
+#include "tools.h"
+#include "fusionfix.h"
 
 // The constructed globals in the order of the original's dynamic initializers, from setting's (0x5bce00) to
 // ff_manager's (0x5bd580)
@@ -535,10 +538,11 @@ void GameLoopSingle()
     while (act_mission->GetGame()->IsInitialized())
     {
         igraph->ProcessWinMessages();
+        CheckScreenResized();
         igraph->UpdateMouseData();
         igraph->UpdateKeyboardData();
-        uchar key = igraph->ReadKey();
-        uint time = igraph->GetTimer(16, 83);
+        uchar key = pad.ReadKey(igraph->ReadKey(), PAD_GAME);
+        uint time = LimitFrame(83);
         for (int i = joy.size(); i--;)
             joy[i]->Update(JOY_UPDATE_RESET);
         controls.Update(false);
@@ -557,6 +561,7 @@ void GameLoopSingle()
         }
         if (act_mission->GetGame()->IsInitialized())
             cutscene.ScaleTime(time);
+        pad.TickVibration(time);
         act_mission->Tick(time);
         cutscene.Tick(time);
         if (base_cache.IsOpen())
@@ -943,6 +948,12 @@ end:
     return 0;
 }
 
+// The pad's buttons end the videos too (S_fusion::movie_skip)
+static bool SkipMovie()
+{
+    return pad.Frame(PAD_MOVIE) != 0;
+}
+
 // Starts the engine and loads what the game needs throughout: the archives and their keys, the version check, IGraph,
 // the sound, I3D, the mission's scene, the input, the caches' folders, the tables, the language and the logo videos.
 // False after a message box if something is missing. Once it got that far, fatal is set if the profiles can't be set
@@ -952,6 +963,7 @@ end:
 // FUNCTION: GAME 0x5bf5a0
 static bool InitSystem(void *hinstance, bool &fatal)
 {
+    LS3DGetFusion()->movie_skip = SkipMovie;
     dtaSetDtaFirstForce();
     // Unsigned: the loops that count up compare the byte offset VC6 walks with jb
     uint i;
@@ -1054,6 +1066,19 @@ static bool InitSystem(void *hinstance, bool &fatal)
         (setting.triple_buffering ? IGRAPH_TRIPLE_BUFFER : 0) | (setting.fullscreen ? IGRAPH_FULLSCREEN : 0) |
         (setting.hardware_transform ? IGRAPH_HWTL : 0) | (setting.clip_always ? IGRAPH_CLIP_ALWAYS : 0) |
         IGRAPH_NO_DEBUG_KEYS | IGRAPH_CHILD_WINDOW | IGRAPH_HWTL;
+    // The widescreen fix's window instead of setup's, with one of the engine's own modes (common/fusionfix.h). 0 is the
+    // desktop's size.
+    {
+        const S_fusion_settings &fix = LS3DGetFusion()->settings;
+        desc.flags &= ~(IGRAPH_FULLSCREEN | IGRAPH_MENU | IGRAPH_CHILD_WINDOW | IGRAPH_SLEEP);
+        if (fix.window_mode == WINDOW_FULLSCREEN)
+            desc.flags |= IGRAPH_FULLSCREEN;
+        if (fix.pause_on_focus_loss)
+            desc.flags |= IGRAPH_SLEEP;
+        desc.width = fix.res_y ? fix.res_x : 0;
+        desc.height = fix.res_x ? fix.res_y : 0;
+        SetRectEmpty(&desc.child_rect);
+    }
     desc.bpp = setting.bit_depth;
     desc.refresh_rate = setting.refresh_rate;
     igraph = GetIGraph();
@@ -1197,12 +1222,15 @@ static bool InitSystem(void *hinstance, bool &fatal)
             mafiaLoadSave.LanguageSelect('en');
     }
 
-    // STRING: GAME 0x637bc0
-    PlayLogo("logo1", 800.0f, 600.0f);
-    // STRING: GAME 0x637bb8
-    PlayLogo("logo3", 800.0f, 600.0f);
-    // STRING: GAME 0x637bb0
-    PlayLogo("logo2", 704.0f, 400.0f);
+    if (!LS3DGetFusion()->settings.skip_intro)
+    {
+        // STRING: GAME 0x637bc0
+        PlayLogo("logo1", 800.0f, 600.0f);
+        // STRING: GAME 0x637bb8
+        PlayLogo("logo3", 800.0f, 600.0f);
+        // STRING: GAME 0x637bb0
+        PlayLogo("logo2", 704.0f, 400.0f);
+    }
     fatal = !mafiaLoadSave.Init();
     if (fatal)
         return true;

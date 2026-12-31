@@ -8014,7 +8014,7 @@ void C_entity::Death()
     {
         SetEvent(EVENT_DEATH);
         Process(1);
-        CallProcess(1);
+        CallProcessNow(1);
     }
     action_manager.Clear(false);
     C_human::Death();

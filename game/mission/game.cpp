@@ -1161,7 +1161,7 @@ bool C_game::Done()
     igraph->SetState(DXS_ALPHA, ALPHASTATE_BLEND);
     const char *text = textDatabase.GetText(TEXT_PLEASE_WAIT);
     // (the width's scale of 0 is the original's: the product stays)
-    mafiaIndicators.OutText(text, mafiaIndicators.GetScreenScale().x * 780.0f + levyOkraj.x,
+    mafiaIndicators.OutText(text, mafiaIndicators.GetScreenScale().x * 780.0f + mafiaIndicators.GetCenteredLeft(),
         mafiaIndicators.GetScreenScale().y * 545.0f, mafiaIndicators.GetScreenScale().x * 0.0f,
         mafiaIndicators.GetScreenScale().y * 40.0f, (uint)-1, OUTTEXT_RIGHT, 1, NULL);
     igraph->EndScene();
@@ -6714,6 +6714,28 @@ void C_game::PauseAllSounds()
     DabingPauseSounds(true, false);
     S_hlp::cbPauseSounds(act_mission->GetScene()->GetPrimarySector(), stop_sounds);
     S_hlp::cbPauseSounds(act_mission->GetScene()->backdrop_sector, stop_sounds);
+    // The effects' sounds that are in no sector (a hydrant's water) the original leaves playing. The dubbing has its own.
+    const C_list<I3D_sound *> &sounds = driver->GetSounds();
+    for (int j = 0; j < sounds.size(); j++)
+    {
+        I3D_sound *sound = sounds[j];
+        bool dabing = false;
+        for (int k = 0; k < NUM_DABING_CHANELS; k++)
+        {
+            if (dabingChanel[k].sound == sound)
+                dabing = true;
+        }
+        if (dabing || !sound->IsPlaying(false))
+            continue;
+        S_stop_sounds s;
+        s.sound = sound;
+        s.time = sound->GetCurrTime();
+        s.volume = sound->GetVolume();
+        s.volume_out = sound->GetOutVol();
+        s.loop = sound->GetLoop();
+        sound->SetOn(false, true);
+        stop_sounds.push_back(s);
+    }
     for (int i = i_shows.size(); i--;)
     {
         if (!i_shows[i].show->GetEvent())

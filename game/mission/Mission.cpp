@@ -67,6 +67,7 @@
 
 #include "I3D/I3D.h"
 #include "ISound/ISound.h"
+#include "fusionfix.h"
 
 // Which part of the loading bar ShowProgress fills (PS2 name, the same values in PS2's Open): Open clears it, sets it
 // when it finds a cache.bin, which the bar's last four fifths wait for, and again after OpenBin (the names are ours)
@@ -945,6 +946,7 @@ int C_mission::OpenBin(const char *dir, uint flags)
                     mafiaIndicators.SetCameraFOV(cam, value);
                     break;
                 case CT_CAMERA_RANGE:
+                    value = LS3DGetFusion()->settings.GetDrawDistance(value);
                     cam->SetRange(.05f, value);
                     options.far_range = value;
                     break;

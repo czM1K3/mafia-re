@@ -179,12 +179,14 @@ public:
     void Reset();
     // A frame of the camera
     void Tick(uint time);
+    // What Tick does between the free camera's parts (the name is ours)
+    void TickView(uint time);
     // Moves the camera towards a position looking at a point (PS2 names; the car's without PS2's time)
     void WantPosCar(const S_vector &target, const S_vector &look);
     void WantPos(const S_vector &target, const S_vector &pos, const S_vector &look, float time);
     // The mouse's free look (PS2 names)
-    void FreeLook(float x, float y);
-    void FreeLookBase(float x, float y, S_vector &pos, S_vector &dir, S_vector &up);
+    void FreeLook();
+    void FreeLookBase(S_vector &pos, S_vector &dir, S_vector &up);
     // PS2 names, of what C_game's Init and Done call: each of the setters ends the camera, sets the member and begins it
     // again; Link's frame (NULL for none) gives CAMERA_C_RAILWAY_IN, without it the profile's camera
     void SetCamera(I3D_camera *cam);

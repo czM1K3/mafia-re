@@ -124,11 +124,11 @@ bool C_VBuffer::m_Init(uint fvf, uint usage, uint stride, uint count, VERTEX_FOR
     pI3DDriver->m_RecomputeUsedVRAM();
     free_blocks.insert(new VBBlock(NULL, 0, num_vertices));
 #if ENGINE_VERSION >= 3950
-    vb->Lock(0, 0, &data, this->usage & D3DUSAGE_DYNAMIC ? D3DLOCK_DISCARD : 0);
+    LockWholeBuffer(vb, &data, this->usage & D3DUSAGE_DYNAMIC ? D3DLOCK_DISCARD : 0);
     lock_index = cVBMan.locked_buffers.size();
     cVBMan.locked_buffers.push_back(this);
 #else
-    vb->Lock(0, 0, &data, (this->usage & D3DUSAGE_DYNAMIC ? D3DLOCK_DISCARD : 0) | D3DLOCK_NOSYSLOCK);
+    LockWholeBuffer(vb, &data, (this->usage & D3DUSAGE_DYNAMIC ? D3DLOCK_DISCARD : 0) | D3DLOCK_NOSYSLOCK);
 #endif
     return true;
 }

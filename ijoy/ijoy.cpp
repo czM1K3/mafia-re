@@ -921,6 +921,50 @@ uint C_Joy_imp::GetAxisMode(int axis)
     return axis_mode[axis] & JOY_AXIS_MODES;
 }
 
+// The sticks' dead zones, not in the original (the widescreen fix's, common/fusionfix.h): round ones, percents from
+// the settings, with the values outside them starting at 0
+static void ApplyDeadZone(LONG &x, LONG &y, float zone)
+{
+    float fx = x / (float)AXIS_RANGE, fy = y / (float)AXIS_RANGE;
+    float len = (float)sqrt(fx * fx + fy * fy);
+    if (len <= zone || zone >= 1.0f) {
+        x = y = 0;
+        return;
+    }
+    float scale = (len - zone) / (1.0f - zone);
+    if (scale > 1.0f)
+        scale = 1.0f;
+    scale *= AXIS_RANGE / len;
+    x = (LONG)(fx * scale);
+    y = (LONG)(fy * scale);
+}
+
+static float ReadDeadZone(const char *key, const char *path)
+{
+    char text[32];
+    GetPrivateProfileStringA("MAIN", key, "10", text, sizeof(text), path);
+    float zone = (float)atof(text) / 100.0f;
+    return zone < 0.0f ? 0.0f : zone > 1.0f ? 1.0f : zone;
+}
+
+static void ApplyDeadZones(DIJOYSTATE2 *joy, const uint *axis_mode)
+{
+    static float left = -1.0f, right;
+    if (left < 0.0f) {
+        char path[MAX_PATH];
+        path[0] = 0;
+        GetModuleFileNameA(NULL, path, sizeof(path) - 20);
+        char *slash = strrchr(path, '\\');
+        strcpy(slash ? slash + 1 : path, "Mafia.FusionFix.ini");
+        left = ReadDeadZone("LeftStickDeadzone", path);
+        right = ReadDeadZone("RightStickDeadzone", path);
+    }
+    if (left > 0.0f && !(axis_mode[0] & JOY_AXIS_RAW))
+        ApplyDeadZone(joy->lX, joy->lY, left);
+    if (right > 0.0f && !(axis_mode[3] & JOY_AXIS_RAW))
+        ApplyDeadZone(joy->lRx, joy->lRy, right);
+}
+
 // Each step is written out for every axis, POV and button group, as in the original, whose copies differ in places
 // (slider 1's saturation, POV 0's test).
 // FUNCTION: IJOY 0x10002c90
@@ -938,6 +982,7 @@ bool C_Joy_imp::Update(uint flags)
         memset(&device_state, 0, sizeof(device_state));
         if (FAILED(device->GetDeviceState(sizeof(device_state), &device_state)) && (!acquired || !Acquire(true)))
             return false;
+        ApplyDeadZones(&device_state, axis_mode);
 
         if (axis_mode[0] & JOY_AXIS_RAW)
             state.x = (float)device_state.lX;

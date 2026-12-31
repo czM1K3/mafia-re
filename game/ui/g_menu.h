@@ -209,6 +209,8 @@ public:
     void CreateCompsByDef(const char *name);
     // Deletes the menu with its components
     void Destroy();
+    // Scales the menu's and its parents' components after the screen's size changed (the widescreen fix's)
+    void ScreenResized(float old_sx, float old_sy);
     // Removes the component of that id, its children first, from its parent's children and the menu's components,
     // without deleting it (PS2's name and code)
     void DeleteComponent(uint id);

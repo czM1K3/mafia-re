@@ -15,6 +15,7 @@
 #include "I3D/I3D.h"
 #include "I3D/mesh/I3d_anim_material.h"
 #include "IGraph/IGraph.h"
+#include "IGraph/Window.h"
 #include "I3D/render/VBManager.h"
 #include "ISound/ISound.h"
 #include "I3D/render/render.h"
@@ -311,30 +312,30 @@ LS3D_RESULT I3D_driver::SetState(I3D_RENDERSTATE state, int value)
     switch (state) {
     case RS_LINEARFILTER:
         if (!value) {
-            m_pD3DDevice8->SetTextureStageState(0, D3DTSS_MINFILTER, D3DTEXF_POINT);
+            SetStageFilter(0, D3DTSS_MINFILTER, D3DTEXF_POINT);
             m_pD3DDevice8->SetTextureStageState(0, D3DTSS_MAGFILTER, D3DTEXF_POINT);
-            m_pD3DDevice8->SetTextureStageState(1, D3DTSS_MINFILTER, D3DTEXF_POINT);
+            SetStageFilter(1, D3DTSS_MINFILTER, D3DTEXF_POINT);
             m_pD3DDevice8->SetTextureStageState(1, D3DTSS_MAGFILTER, D3DTEXF_POINT);
         } else {
-            m_pD3DDevice8->SetTextureStageState(0, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
+            SetStageFilter(0, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
             m_pD3DDevice8->SetTextureStageState(0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
-            m_pD3DDevice8->SetTextureStageState(1, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
+            SetStageFilter(1, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
             m_pD3DDevice8->SetTextureStageState(1, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
         }
         break;
     case RS_MIPMAP:
         switch (value) {
         case D3DTEXF_LINEAR:
-            m_pD3DDevice8->SetTextureStageState(0, D3DTSS_MIPFILTER, D3DTEXF_LINEAR);
-            m_pD3DDevice8->SetTextureStageState(1, D3DTSS_MIPFILTER, D3DTEXF_LINEAR);
+            SetStageFilter(0, D3DTSS_MIPFILTER, D3DTEXF_LINEAR);
+            SetStageFilter(1, D3DTSS_MIPFILTER, D3DTEXF_LINEAR);
             break;
         case D3DTEXF_POINT:
-            m_pD3DDevice8->SetTextureStageState(0, D3DTSS_MIPFILTER, D3DTEXF_POINT);
-            m_pD3DDevice8->SetTextureStageState(1, D3DTSS_MIPFILTER, D3DTEXF_POINT);
+            SetStageFilter(0, D3DTSS_MIPFILTER, D3DTEXF_POINT);
+            SetStageFilter(1, D3DTSS_MIPFILTER, D3DTEXF_POINT);
             break;
         case D3DTEXF_NONE:
-            m_pD3DDevice8->SetTextureStageState(0, D3DTSS_MIPFILTER, D3DTEXF_NONE);
-            m_pD3DDevice8->SetTextureStageState(1, D3DTSS_MIPFILTER, D3DTEXF_NONE);
+            SetStageFilter(0, D3DTSS_MIPFILTER, D3DTEXF_NONE);
+            SetStageFilter(1, D3DTSS_MIPFILTER, D3DTEXF_NONE);
             break;
         }
         break;
@@ -796,7 +797,7 @@ void I3D_driver::DrawPoint(const S_vector &pos, const S_vector &color, uint alph
     else
         setNewAlphaState(ALPHASTATE_BLEND);
     setNewBlendState(BLENDSTATE_ALPHA);
-    m_pD3DDevice8->SetTexture(0, NULL);
+    SetStageTexture(0, NULL);
     SetVertexFormat(VF_LVERTEX);
     m_pD3DDevice8->DrawPrimitiveUP(D3DPT_POINTLIST, 1, &v, sizeof(v));
 }
@@ -826,7 +827,7 @@ void I3D_driver::DrawPoint2D(int x, int y, const S_vector &color, uint alpha)
     else
         setNewAlphaState(ALPHASTATE_BLEND);
     setNewBlendState(BLENDSTATE_ALPHA);
-    m_pD3DDevice8->SetTexture(0, NULL);
+    SetStageTexture(0, NULL);
     SetVertexFormat(VF_TLVERTEX);
     m_pD3DDevice8->DrawPrimitiveUP(D3DPT_POINTLIST, 1, &v, sizeof(v));
 }
@@ -858,7 +859,7 @@ void I3D_driver::DrawLine(const S_vector &from, const S_vector &to, const S_vect
     else
         setNewAlphaState(ALPHASTATE_BLEND);
     setNewBlendState(BLENDSTATE_ALPHA);
-    m_pD3DDevice8->SetTexture(0, NULL);
+    SetStageTexture(0, NULL);
     SetVertexFormat(VF_LVERTEX);
     m_pD3DDevice8->DrawPrimitiveUP(D3DPT_LINELIST, 1, v, sizeof(LVERTEX));
 }
@@ -882,7 +883,7 @@ void I3D_driver::DrawLines(const S_vector *verts, uint num_verts, const ushort *
     else
         setNewAlphaState(ALPHASTATE_BLEND);
     setNewBlendState(BLENDSTATE_ALPHA);
-    m_pD3DDevice8->SetTexture(0, NULL);
+    SetStageTexture(0, NULL);
     SetVertexFormat(VF_LVERTEX);
     LVertList.reserve(num_verts);
     LVertList.used_size = num_verts;
@@ -963,7 +964,7 @@ LS3D_RESULT I3D_driver::DrawTriangles(const void *verts, uint num_verts, const u
                 lv->color = c;
                 lv++;
             }
-            m_pD3DDevice8->SetTexture(0, NULL);
+            SetStageTexture(0, NULL);
         }
         SetVertexFormat(VF_LVERTEX);
         m_pD3DDevice8->DrawIndexedPrimitiveUP(D3DPT_TRIANGLELIST, 0, num_verts, num_indx / 3, indx, D3DFMT_INDEX16,
@@ -1000,7 +1001,7 @@ LS3D_RESULT I3D_driver::DrawTriangles(const void *verts, uint num_verts, const u
                 tlv->specular = 0;
                 tlv++;
             }
-            m_pD3DDevice8->SetTexture(0, NULL);
+            SetStageTexture(0, NULL);
         }
         SetVertexFormat(VF_TLVERTEX);
         m_pD3DDevice8->DrawIndexedPrimitiveUP(D3DPT_TRIANGLELIST, 0, num_verts, num_indx / 3, indx, D3DFMT_INDEX16,
@@ -1046,7 +1047,7 @@ void I3D_driver::DrawCircle2D(const S_vector2 &pos, float radius, const S_vector
         dir = dir.RotateByMatrix(m);
     }
     TLVertList[--num_segments] = TLVertList[0];
-    m_pD3DDevice8->SetTexture(0, NULL);
+    SetStageTexture(0, NULL);
     SetVertexFormat(VF_TLVERTEX);
     m_pD3DDevice8->DrawPrimitiveUP(D3DPT_LINESTRIP, num_segments, &TLVertList[0], sizeof(TLVERTEX));
 }
@@ -1079,9 +1080,9 @@ void I3D_driver::DrawText(const S_vector &pos, const char *text, uchar alpha, fl
     setNewBlendState(BLENDSTATE_ALPHA);
     ITexture *texture = mat->texture;
     if (texture)
-        m_pD3DDevice8->SetTexture(0, texture->m_pD3DTexture8);
+        SetStageTexture(0, texture->m_pD3DTexture8);
     else
-        m_pD3DDevice8->SetTexture(0, NULL);
+        SetStageTexture(0, NULL);
     SetVertexFormat(VF_LVERTEX);
     float w = size * 16.0f;
     float h = size * 16.0f;
@@ -1153,9 +1154,9 @@ void I3D_driver::DrawText2D(int x, int y, const char *text, uchar alpha, float s
         setNewAlphaState(ALPHASTATE_BLEND);
     setNewBlendState(BLENDSTATE_ALPHA);
     if (mat->texture)
-        m_pD3DDevice8->SetTexture(0, mat->texture->m_pD3DTexture8);
+        SetStageTexture(0, mat->texture->m_pD3DTexture8);
     else
-        m_pD3DDevice8->SetTexture(0, NULL);
+        SetStageTexture(0, NULL);
     SetVertexFormat(VF_TLVERTEX);
     float w = size * 16.0f;
     float h = size * 16.0f;
@@ -1205,13 +1206,13 @@ void I3D_driver::DrawText2D(int x, int y, const char *text, uchar alpha, float s
         v[5] = v[1];
         v += 6;
     }
-    m_pD3DDevice8->SetTextureStageState(0, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
+    SetStageFilter(0, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
     m_pD3DDevice8->SetTextureStageState(0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
     m_pD3DDevice8->SetRenderState(D3DRS_FILLMODE, D3DFILL_SOLID);
     m_pD3DDevice8->SetRenderState(D3DRS_ZENABLE, D3DZB_FALSE);
     m_pD3DDevice8->DrawPrimitiveUP(D3DPT_TRIANGLELIST, len * 2, &TLVertList[0], sizeof(TLVERTEX));
     if (!renderState[RS_LINEARFILTER]) {
-        m_pD3DDevice8->SetTextureStageState(0, D3DTSS_MINFILTER, D3DTEXF_POINT);
+        SetStageFilter(0, D3DTSS_MINFILTER, D3DTEXF_POINT);
         m_pD3DDevice8->SetTextureStageState(0, D3DTSS_MAGFILTER, D3DTEXF_POINT);
     }
     if (renderState[RS_WIREFRAME])
@@ -1280,9 +1281,9 @@ void I3D_driver::DrawSprite(const S_vector &pos, I3D_material *const mat, uchar 
         setNewAlphaState(ALPHASTATE_NONE);
     ITexture *texture = mat->texture;
     if (texture)
-        m_pD3DDevice8->SetTexture(0, texture->m_pD3DTexture8);
+        SetStageTexture(0, texture->m_pD3DTexture8);
     else
-        m_pD3DDevice8->SetTexture(0, NULL);
+        SetStageTexture(0, NULL);
     SetVertexFormat(VF_LVERTEX);
     m_pD3DDevice8->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, v, sizeof(LVERTEX));
 }
@@ -1297,7 +1298,7 @@ void I3D_driver::DrawBox(const I3D_bbox &bbox, const S_vector *line_color, const
         1, 5, 3, 5, 7, 3, 0, 4, 1, 1, 4, 5, 2, 3, 6, 3, 7, 6,
     };
     if (bbox.min.x <= bbox.max.x) {
-        m_pD3DDevice8->SetTexture(0, NULL);
+        SetStageTexture(0, NULL);
         const S_vector *verts = BBoxVertices(bbox);
         if (fill_color)
             DrawTriangles(verts, 8, fill_indx, 36, *fill_color, sizeof(S_vector), alpha, NULL);

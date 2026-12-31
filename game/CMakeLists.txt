@@ -60,6 +60,8 @@ add_executable(game WIN32
     vehicles/C_Vehicle_kernel.cpp
     vehicles/C_Vehicle_sounds.cpp
     input/controls.cpp
+    input/pad.cpp
+    camera/free_camera.cpp
     vehicles/C_wagon.cpp
     ui/console.cpp
     ui/unnamed_49.cpp

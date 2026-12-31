@@ -6,6 +6,8 @@
 // (0x10078170, 1.1 0x10074fe0), as in IGraph.cpp (see tools/autopch.py).
 // 1.1 locks every surface with D3DLOCK_NOSYSLOCK too, and its Create has no ITC_ANYSIZE.
 #include "IGraph/IGraph.h"
+#include "I3D/render/Water.h"
+#include "IGraph/Window.h"
 #include "S3TC/s3_intrf.h"
 #include "rw_data.h"
 #include "I3D/I3d_driver.h"
@@ -266,6 +268,8 @@ LS3D_RESULT ITexture::Create(const char *name, const char *alpha_name, uint flag
     FILETIME SrcBMPLastWriteTime;
 
     Close();
+    if (name && !(flags & ITC_FROM_MEMORY))
+        WaterTextureCreated(this, name);
     m_Flags = flags;
     m_CreateFlags = flags;
     if (flags & ITC_MANAGED) {
@@ -1148,6 +1152,7 @@ bool ITexture::IsInit()
 void ITexture::Close()
 {
     Unlock();
+    WaterTextureCreated(this, NULL);
     if (m_Flags & ITC_MANAGED) {
         DeleteTextureFromTextureManager(this);
         m_pManaged = NULL;
@@ -1217,7 +1222,7 @@ LS3D_RESULT ITexture::Preload()
             m_CurrVertexFormat = VF_TLVERTEX;
             m_pD3DDevice8->SetVertexShader(D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_SPECULAR | D3DFVF_TEX1);
         }
-        m_pD3DDevice8->SetTexture(0, m_pD3DTexture8);
+        SetStageTexture(0, m_pD3DTexture8);
         m_pD3DDevice8->DrawPrimitiveUP(D3DPT_POINTLIST, 1, &preload_vertex, sizeof(LS3D_TLVERTEX));
         return I3D_OK;
     }
@@ -1226,7 +1231,7 @@ LS3D_RESULT ITexture::Preload()
         m_CurrVertexFormat = VF_TLVERTEX;
         m_pD3DDevice8->SetVertexShader(D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_SPECULAR | D3DFVF_TEX1);
     }
-    m_pD3DDevice8->SetTexture(0, m_pD3DTexture8);
+    SetStageTexture(0, m_pD3DTexture8);
     m_pD3DDevice8->DrawPrimitiveUP(D3DPT_POINTLIST, 1, &preload_vertex, sizeof(LS3D_TLVERTEX));
     m_pD3DDevice8->EndScene();
     return I3D_OK;

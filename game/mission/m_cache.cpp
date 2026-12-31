@@ -25,6 +25,7 @@
 #include "I3D_cache.h"
 #include "mission/Mission.h"
 #include "mission/game.h"
+#include "fusionfix.h"
 
 // The index of no model set and of no copy of a set's model (the name is ours)
 #define CACHE_NONE 0xffff
@@ -319,9 +320,15 @@ void C_cache_base_block::Tick(uint time)
     timer = 0;
     cam_pos = cam->GetWorldPos();
     float inner = 200.0f, outer = 230.0f;
+    const S_fusion_settings &settings = LS3DGetFusion()->settings;
+    if (settings.change_draw_distance)
+    {
+        inner = settings.draw_distance - 50.0f;
+        outer = settings.draw_distance - 20.0f;
+    }
     // Through a bool: the original shifts the cheat bit down (shr 9; test cl, 1), where the bit itself is tested in place
     bool far_blocks = act_mission->GetGame()->GetCheats() & GAMEF_FAR_BLOCKS;
-    if (far_blocks)
+    if (far_blocks && inner < 550.0f)
     {
         inner = 550.0f;
         outer = 580.0f;

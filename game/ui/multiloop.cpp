@@ -11,6 +11,7 @@
 #include "IGraph/IGraph.h"
 #include "collision/g_colls.h"
 #include "input/controls.h"
+#include "input/pad.h"
 #include "mission/C_recorder.h"
 #include "mission/Mission.h"
 #include "mission/game.h"
@@ -116,11 +117,12 @@ void GameLoopSingle1()
     uint frames = 0;
     while (act_mission->GetGame()->IsInitialized())
     {
-        int time = igraph->GetTimer(1, 83);
+        int time = LimitFrame(83);
         igraph->ProcessWinMessages();
+        CheckScreenResized();
         igraph->UpdateMouseData();
         igraph->UpdateKeyboardData();
-        uchar key = igraph->ReadKey();
+        uchar key = pad.ReadKey(igraph->ReadKey(), PAD_GAME);
         for (int i = joy.size(); i--;)
             joy[i]->Update(JOY_UPDATE_RESET);
         controls.Update(false);
@@ -145,6 +147,7 @@ void GameLoopSingle1()
         if (act_mission->GetGame()->IsInitialized())
             cutscene.ScaleTime((uint &)time);
         mafiaLoadSave.ReplayTick(time);
+        pad.TickVibration(time);
         act_mission->Tick(time);
         if (CRacing && CRacing->GetHumanOpponent().IsFinished())
         {

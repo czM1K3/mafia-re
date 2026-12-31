@@ -19,6 +19,7 @@
 #include "vehicles/C_trf_c.h"
 #include "vehicles/C_Vehicle.h"
 #include "g_material.h"
+#include "input/pad.h"
 #include "I3D_cache.h"
 
 #include <math.h>
@@ -332,19 +333,8 @@ void G_LoadSaveClass::ProfileLoad()
                         freeride_enabled = profile.freeride_enabled;
                         freeride_cars = profile.freeride_cars;
                         load_failed = false;
-                        if (FindBinding(CTRL_SNIPER, &bindings[CTRL_SNIPER], false, NUM_CONTROLS))
-                        {
-                            S_control key;
-                            key.device = CONTROL_KEY;
-                            key.code = DIK_R;
-                            key.joy = 0;
-                            key.half = CONTROL_AXIS_FULL;
-                            if (mafiaLoadSave.FindBinding(CTRL_SNIPER, &key, false, -1))
-                                SetBinding(CTRL_SNIPER, CONTROL_NONE, 0, 0, CONTROL_AXIS_FULL);
-                            else
-                                SetBinding(CTRL_SNIPER, CONTROL_KEY, DIK_R, 0, CONTROL_AXIS_FULL);
-                            ApplyControls();
-                        }
+                        // The original gives the sniper's zoom another key here where its own is bound twice, on
+                        // every start; the player's binding stays
                     }
                 }
             }
@@ -3150,7 +3140,7 @@ static inline void PleaseWait()
     igraph->SetState(DXS_ALPHA, ALPHASTATE_BLEND);
     const char *text = textDatabase.GetText(TEXT_PLEASE_WAIT);
     mafiaIndicators.OutText(text,
-        mafiaIndicators.GetScreenScale().x * 780.0f + levyOkraj.x, mafiaIndicators.GetScreenScale().y * 545.0f,
+        mafiaIndicators.GetScreenScale().x * 780.0f + mafiaIndicators.GetCenteredLeft(), mafiaIndicators.GetScreenScale().y * 545.0f,
         mafiaIndicators.GetScreenScale().x * 0.0f, mafiaIndicators.GetScreenScale().y * 40.0f, (uint)-1, OUTTEXT_RIGHT,
         1, NULL);
     igraph->EndScene();
@@ -3945,7 +3935,7 @@ void G_LoadSaveClass::ExecuteCredits()
             igraph->ProcessWinMessages();
             igraph->UpdateMouseData();
             igraph->UpdateKeyboardData();
-            if (igraph->ReadKey())
+            if (pad.ReadKey(igraph->ReadKey(), PAD_MENU))
                 break;
             int delta = igraph->GetTimer(1, 200);
             igraph->ResetRenderProps();

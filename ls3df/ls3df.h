@@ -390,6 +390,9 @@ LS3D_EXPORT int __cdecl GetEngineVersion();
 LS3D_EXPORT bool __cdecl TEV(const char *title, int engine_version);
 LS3D_EXPORT IGraph *__cdecl GetIGraph();
 LS3D_EXPORT ISND_driver *__cdecl ISndGetDriver();
+// The widescreen fix's settings and state (common/fusionfix.h)
+struct S_fusion;
+LS3D_EXPORT S_fusion *__cdecl LS3DGetFusion();
 LS3D_EXPORT I3D_driver *__cdecl I3DGetDriver();
 LS3D_EXPORT const char *__cdecl I3DGetResultMessage(LS3D_RESULT result);
 // Append a line to log.txt next to the executable, unless disableLog is set
