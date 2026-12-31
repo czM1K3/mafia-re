@@ -2308,8 +2308,8 @@ void C_game::Tick(uint time)
                 if (h.scale >= 1.0f)
                 {
                     h.scale = 1.0f;
-                    h.growing = false;
                     grown = true;
+                    h.growing = false;
                     growing_projectors--;
                 }
                 scale.x *= h.scale;

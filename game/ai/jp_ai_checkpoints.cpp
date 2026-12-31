@@ -1837,14 +1837,17 @@ void ai_path::GetSpecNodeB(S_vector from, S_vector to, S_plane &plane, C_actor *
 // FUNCTION: GAME 0x4ffdd0
 void ai_path::GetSpecNodeC(S_vector from, S_vector to, C_actor *act, uint depth, C_actor *act2)
 {
+    // A close pair of cars needs its own record, separate from the final append at the chosen corner.
+    ai_actor_evading ev;
     std::vector<S_vector2> points;
     if (depth > 8)
         return;
     // Keep the ray results together in the order VC6 uses for this search.
     struct S_probe
     {
-        S_vector right, hit2, hit;
+        S_vector hit2, hit, right;
     } rays;
+    ai_path_specnode sn;
     switch (act->GetType()) {
     case ACTOR_ENTITY:
         gifCollision.DynSetNextCollOwnerMult(((C_human *)act)->GetColls(), ((C_human *)act)->NumColls(), 0);
@@ -2118,18 +2121,17 @@ void ai_path::GetSpecNodeC(S_vector from, S_vector to, C_actor *act, uint depth,
                         if (d.Magnitude() - ((I3D_bsphere &)((C_car *)owner)->GetDynColl().bsphere).radius -
                             ((I3D_bsphere &)((C_car *)other)->GetDynColl().bsphere).radius < 0.0f)
                         {
-                            ai_actor_evading e;
-                            e.time = act_mission->game->game_time;
-                            e.depth = depth;
+                            ev.time = act_mission->game->game_time;
+                            ev.depth = depth;
                             if (evading[j].side == AIEVADE_LEFT) {
-                                e.side = AIEVADE_LEFT;
-                                e.actor = owner;
-                                evading.insert(evading.end(), e);
+                                ev.side = AIEVADE_LEFT;
+                                ev.actor = owner;
+                                evading.insert(evading.end(), ev);
                                 idx = max_idx;
                             } else {
-                                e.side = AIEVADE_RIGHT;
-                                e.actor = owner;
-                                evading.insert(evading.end(), e);
+                                ev.side = AIEVADE_RIGHT;
+                                ev.actor = owner;
+                                evading.insert(evading.end(), ev);
                                 idx = min_idx;
                             }
                             goto chosen;
@@ -2175,7 +2177,6 @@ chosen:
         GetSpecNodeC(from, dir, act, depth + 1, owner);
         if (spec_found)
             return;
-        ai_path_specnode sn;
         sn.pos = spos;
         sn.unknown_c = 1;
         sn.actor = owner;

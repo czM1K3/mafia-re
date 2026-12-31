@@ -163,9 +163,8 @@ class GM_GameFailed : public GM_Menu
 {
 public:
     // FUNCTION: GAME 0x47a3e0
-    GM_GameFailed(uint text)
+    GM_GameFailed(uint text) : text_id(text)
     {
-        text_id = text;
     }
 
     // FUNCTION: GAME 0x47a470

@@ -4,6 +4,7 @@
 // vectors' destructors (0x44c560, 0x44c5e0) test and set a guard byte they share (0x63d760), a bit each, as
 // C_actor.cpp's do.
 
+#define GAME_S_VECTOR_NORMALIZE_YZX
 #define GAME_S_VECTOR_COLLISION_ZYX
 #define GAME_S_VECTOR_LENGTH_XZY
 #define GAME_S_VECTOR_NORMALIZE_SAVED_XYZ
@@ -2663,8 +2664,10 @@ wait_or_walk:
             if (turning)
             {
                 float a = AngleTo2(S_vector2(-(target.z - pos.z), target.x - pos.x), S_vector2(dir.x, dir.z));
+                // VC6 keeps the magnitude in ST(0) and rounds the turn limit before the comparison.
+                const float &magnitude = (float)fabs(a);
                 float lim = t * 3.0f;
-                if (fabs(a) <= lim || fabs(a) < 0.01)
+                if (magnitude <= lim || magnitude < 0.01)
                 {
                     wait_time = 10000;
                     return;
@@ -2702,8 +2705,9 @@ wait_or_walk:
                 if (hit)
                 {
                     pos = hp;
-                    on_sidewalk = hit->material == MAT_SIDEWALK;
-                    if (hit->material == MAT_WATER_DEATH)
+                    const uint material = hit->material;
+                    on_sidewalk = material == MAT_SIDEWALK;
+                    if (material == MAT_WATER_DEATH)
                     {
                         fall_speed = 0.5f;
                         no_ground_count = 0;
@@ -2716,12 +2720,12 @@ wait_or_walk:
                             C_actor *const &a = street_actors[actor_index];
                             if (a->type != ACTOR_TRAFFIC_CAR)
                                 continue;
+                            collision_distance = -1.0f;
+                            C_actor *cact = NULL;
                             S_vector nd = dir;
                             nd.Normalize();
                             S_vector v2(nd.x * 5.0f, nd.y * 5.0f, nd.z * 5.0f);
                             S_vector v1(pos.x, pos.y + 1.0f, pos.z);
-                            collision_distance = -1.0f;
-                            C_actor *cact = NULL;
                             if (a->IsPossibleColl(NULL, v1, v2, 0.7f, collision_distance, &cact) && cact &&
                                 cact->type == ACTOR_CAR && ((C_car *)cact)->speed > 5.0f)
                             {
@@ -2910,7 +2914,7 @@ wait_or_walk:
                                 continue;
                             // The pedestrian's forward direction uses Y, Z, X for the squared length at 0x455671.
                             S_vector facing = frame->GetMatrix()(2);
-                            facing.Normalize();
+                            facing.NormalizeStepwiseYZX();
                             if (!(d3.AngleTo(facing) < 1.5f && aang < 0.5f))
                                 continue;
                             my_pos.y += 0.8f;
@@ -4227,7 +4231,7 @@ void C_traffic_element::CreateMafianos(int type, const S_vector &hit_pos, uint p
 // $E91
 
 // SYNTHETIC: GAME 0x459e60
-// $E94
+// $E95
 
 // SYNTHETIC: GAME 0x459e80
-// $E93
+// $E94
