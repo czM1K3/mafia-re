@@ -490,32 +490,38 @@ inline void C_traffic_car::SetupLanes(std::vector<S_car_node> *path, C_roads *rn
             p = *src;
             pts[k] = S_vector2(p.x, p.z);
         }
-        S_vector2 dv = pts[1] - pts[0];
+        S_vector2 dv;
+        dv = pts[1] - pts[0];
         S_vector2 n(dv.y, -dv.x);
         n.Normalize();
         S_road_lanes *lanes = (*path)[i].lanes;
         float offset = 0.0f;
-        int num_lanes = 0;
-        int num_type2 = 0;
+        struct S_lane_counts
+        {
+            int lanes;
+            int traffic;
+        } counts;
+        counts.lanes = 0;
+        counts.traffic = 0;
         for (k = 0; k < 4; k++)
         {
             if (lanes->lane[k].type == LANE_TRAFFIC || lanes->lane[k].type == LANE_SIDE)
             {
                 offset += lanes->lane[k].width * 0.5f;
                 S_vector2 off = n * offset;
-                (*path)[i].pos[num_lanes].x += off.x;
-                (*path)[i].pos[num_lanes].z += off.y;
-                (*path)[i].lane[num_lanes++] = k;
+                (*path)[i].pos[counts.lanes].x += off.x;
+                (*path)[i].pos[counts.lanes].z += off.y;
+                (*path)[i].lane[counts.lanes++] = k;
                 offset += lanes->lane[k].width * 0.5f;
                 if (lanes->lane[k].type == LANE_TRAFFIC)
-                    num_type2++;
+                    counts.traffic++;
             }
             else
                 offset += lanes->lane[k].width;
         }
         (*path)[i].cur_lane = lane_choice;
-        (*path)[i].num_lanes = num_lanes;
-        (*path)[i].num_type2 = num_type2;
+        (*path)[i].num_lanes = counts.lanes;
+        (*path)[i].num_type2 = counts.traffic;
     }
     // The crossings' lanes: each position of the node after a crossing where the line along the previous
     // direction meets the line along the next two nodes
@@ -720,7 +726,8 @@ bool C_traffic_car::ActivateElems(bool update, int index)
             dir = pa - pb;
             if (index >= 0)
             {
-                S_vector cd = elems[slot]->car->GetDir();
+                S_vector cd;
+                cd = elems[slot]->car->GetDir();
                 if (dir.z * cd.z + dir.y * cd.y + cd.x * dir.x < 0.0f)
                 {
                     ushort t = node;
