@@ -21,12 +21,13 @@ C_web_node::~C_web_node()
 // FUNCTION: GAME 0x549fc0
 void C_web_node::Resize(ushort num)
 {
-    const ushort capacity = max_conns;
-    // Widening the saved capacity leaves the request in CX, so the allocation can reuse CL.
-    const uint size = capacity;
-    if ((ushort)size < num)
-    {
+    // VC6 folds the two tests into one unsigned word comparison. The allocation uses the stored byte.
+    const ushort old_capacity = max_conns;
+    if (num > old_capacity)
         max_conns = (uchar)num;
+
+    if (old_capacity < num)
+    {
         const uchar &count = max_conns;
         C_web_connection *c = new C_web_connection[count];
         for (uint i = 0; i < num_conns; i++)
