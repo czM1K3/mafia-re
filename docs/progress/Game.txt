@@ -1226,7 +1226,7 @@
 0x00487d30  100.00%   C_railway::SpringProcess
 0x00488140  100.00%   C_railway::AI
 0x004894d0  100.00%*  C_railway::Update
-0x0048a390  99.70%    C_railway::GameInit
+0x0048a390  99.91%    C_railway::GameInit
 0x0048cfa0  100.00%   C_railway::GameDone
 0x0048d530  100.00%   C_railway::Collision
 0x0048d890  100.00%   C_railway::IsPossibleColl
